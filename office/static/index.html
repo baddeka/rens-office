@@ -219,12 +219,28 @@
   </main>
 
   <div class="drawer-backdrop" id="drawer-backdrop"></div>
+  <dialog class="looks" id="looks-dialog" aria-labelledby="looks-title">
+    <header class="looks-head">
+      <div>
+        <h2 id="looks-title">Meet your team</h2>
+        <p id="looks-intro"></p>
+      </div>
+      <button type="button" class="drawer-close" id="looks-close">✕</button>
+    </header>
+    <div class="looks-grid" id="looks-grid"></div>
+    <footer class="looks-foot">
+      <button type="button" class="btn ghost" id="looks-shuffle">Shuffle</button>
+      <button type="button" class="btn primary" id="looks-done">Done</button>
+    </footer>
+  </dialog>
+
   <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" data-agent="backend">
     <header class="drawer-head">
       <canvas class="portrait" id="drawer-portrait" width="20" height="20" aria-hidden="true"></canvas>
       <div class="drawer-who">
         <h2 id="drawer-title"></h2>
         <p class="drawer-status" id="drawer-status"></p>
+        <button type="button" class="link drawer-look" id="drawer-look" data-i18n="change_look">Change look</button>
       </div>
       <button type="button" class="drawer-close" id="drawer-close" data-i18n-label="close">✕</button>
     </header>

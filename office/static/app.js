@@ -6,6 +6,18 @@ const STRINGS = {
   en: {
     names: { backend: "backren", frontend: "frontren", reviewer: "checkren", ideator: "idearen", user: "You", office: "Office" },
     roles: { backend: "Backend developer", frontend: "Frontend developer", reviewer: "Reviewer", ideator: "Idea maker" },
+    looks: {
+      title: "Meet your team",
+      intro: "Pick how each of them looks. You can change it later from any agent's card.",
+      style: "Hair", hair: "Hair color", skin: "Skin",
+      shuffle: "Shuffle", done: "Done", close: "Close",
+      styles: { headphones: "Headphones", tuft: "Tuft", buns: "Buns", beanie: "Beanie", short: "Short", long: "Long" },
+      hairs: {
+        black: "Black", brown: "Brown", auburn: "Auburn", ginger: "Ginger",
+        blonde: "Blonde", teal: "Teal", pink: "Pink", silver: "Silver",
+      },
+      skins: { light: "Light", fair: "Fair", medium: "Medium", tan: "Tan", deep: "Deep" },
+    },
     status: {
       idle: "resting", working: "working", reviewing: "reviewing", approved: "approved", rejected: "has notes",
       thinking: "thinking", ready: "ideas ready", sleeping: "sleeping",
@@ -49,6 +61,7 @@ const STRINGS = {
       checks_text: "This project runs these commands on your computer before every review. They come from its .ai-review.toml, and the office's agents didn't write them. Run them only if you trust where the project came from.",
       checks_allow: "Run them",
       checks_refuse: "Don't run",
+      change_look: "Change look",
       preview_title: "PREVIEW",
       preview_open: "Open ↗",
       preview_refresh: "Look again",
@@ -154,6 +167,18 @@ const STRINGS = {
   ru: {
     names: { backend: "backren", frontend: "frontren", reviewer: "checkren", ideator: "idearen", user: "Ты", office: "Офис" },
     roles: { backend: "Бэкенд-разработчик", frontend: "Фронтенд-разработчик", reviewer: "Ревьюер", ideator: "Генератор идей" },
+    looks: {
+      title: "Знакомься с командой",
+      intro: "Выбери, как выглядит каждый. Потом это можно поменять в карточке любого агента.",
+      style: "Причёска", hair: "Цвет волос", skin: "Кожа",
+      shuffle: "Случайно", done: "Готово", close: "Закрыть",
+      styles: { headphones: "Наушники", tuft: "Хохолок", buns: "Пучки", beanie: "Шапка", short: "Коротко", long: "Длинные" },
+      hairs: {
+        black: "Чёрные", brown: "Каштановые", auburn: "Медные", ginger: "Рыжие",
+        blonde: "Светлые", teal: "Бирюзовые", pink: "Розовые", silver: "Седые",
+      },
+      skins: { light: "Очень светлая", fair: "Светлая", medium: "Средняя", tan: "Смуглая", deep: "Тёмная" },
+    },
     // Present tense and impersonal forms, so no status guesses anyone's gender.
     status: {
       idle: "отдыхает", working: "работает", reviewing: "проверяет", approved: "одобрено", rejected: "есть замечания",
@@ -198,6 +223,7 @@ const STRINGS = {
       checks_text: "Перед каждым ревью этот проект запускает на твоём компьютере эти команды. Они из его .ai-review.toml, и писали их не агенты офиса. Разрешай, только если доверяешь, откуда этот проект.",
       checks_allow: "Запускать",
       checks_refuse: "Не запускать",
+      change_look: "Сменить облик",
       preview_title: "ПРЕВЬЮ",
       preview_open: "Открыть ↗",
       preview_refresh: "Посмотреть снова",
@@ -348,6 +374,7 @@ function applyLanguage(next) {
   });
   if (drawerAgent) renderDrawerLog();
   renderAccountNote();
+  if ($("looks-dialog").open) renderLooks();
 }
 
 // A note at the top when the agents can't work: no Claude Code, or nobody signed in to it.
@@ -1121,6 +1148,140 @@ function trapFocus(e) {
   else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
 }
 
+// ---------- how the agents look ----------
+
+// The user's pick (office/looks.py): asked for the first time anyone opens the office, and from any
+// agent's card after that. The dialog puts each choice on the office behind it as it is made.
+let savedLooks = null; // what is saved; null until the user has picked once
+let draftLooks = null; // what the dialog shows
+let looksFirstTime = false;
+
+async function loadLooks() {
+  try {
+    const response = await fetch("/api/looks");
+    if (!response.ok) return;
+    const data = await response.json();
+    savedLooks = data.looks;
+    window.OfficeScene?.setLooks(savedLooks);
+    if (data.first_time) openLooks(null, true);
+  } catch {
+    // The agents keep their own looks.
+  }
+}
+
+function openLooks(agent, firstTime = false) {
+  const scene = window.OfficeScene;
+  if (!scene) return;
+  looksFirstTime = firstTime;
+  draftLooks = { ...scene.defaultLooks(), ...(savedLooks || {}) };
+  if (drawerAgent) closeDrawer();
+  renderLooks();
+  $("looks-dialog").showModal();
+  if (agent) $(`look-${agent}`)?.scrollIntoView({ block: "nearest" });
+}
+
+function renderLooks() {
+  const scene = window.OfficeScene;
+  const t = S();
+  const { styles, hair, skin } = scene.lookOptions;
+  $("looks-title").textContent = t.looks.title;
+  $("looks-intro").textContent = t.looks.intro;
+  $("looks-shuffle").textContent = t.looks.shuffle;
+  $("looks-done").textContent = t.looks.done;
+  $("looks-close").setAttribute("aria-label", t.looks.close);
+  scene.setLooks(draftLooks);
+  $("looks-grid").replaceChildren(...AGENTS.map((agent) => {
+    const card = document.createElement("section");
+    card.className = "look-card";
+    card.id = `look-${agent}`;
+    card.dataset.agent = agent;
+    const head = document.createElement("header");
+    const portrait = document.createElement("canvas");
+    portrait.className = "portrait";
+    portrait.setAttribute("aria-hidden", "true");
+    scene.drawPortrait(portrait, agent);
+    const who = document.createElement("div");
+    const name = document.createElement("h3");
+    name.textContent = t.names[agent];
+    const role = document.createElement("p");
+    role.textContent = t.roles[agent];
+    who.append(name, role);
+    head.append(portrait, who);
+    card.append(
+      head,
+      lookRow(agent, "style", t.looks.style, styles.map((value) => [value, t.looks.styles[value], null])),
+      lookRow(agent, "hair", t.looks.hair, Object.entries(hair).map(([value, [color]]) => [value, t.looks.hairs[value], color])),
+      lookRow(agent, "skin", t.looks.skin, Object.entries(skin).map(([value, color]) => [value, t.looks.skins[value], color])),
+    );
+    return card;
+  }));
+}
+
+// One part of a look: words for the hairstyles, swatches for the colors.
+function lookRow(agent, part, title, options) {
+  const row = document.createElement("div");
+  row.className = "look-row";
+  row.setAttribute("role", "group");
+  row.setAttribute("aria-label", title);
+  const label = document.createElement("span");
+  label.className = "look-label";
+  label.textContent = title;
+  const choices = document.createElement("div");
+  choices.className = "look-choices";
+  for (const [value, text, color] of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = color ? "swatch" : "chip";
+    if (color) {
+      button.style.background = color;
+      button.title = text;
+      button.setAttribute("aria-label", text);
+    } else {
+      button.textContent = text;
+    }
+    button.setAttribute("aria-pressed", String(draftLooks[agent][part] === value));
+    button.addEventListener("click", () => {
+      draftLooks[agent] = { ...draftLooks[agent], [part]: value };
+      for (const other of choices.children) other.setAttribute("aria-pressed", String(other === button));
+      window.OfficeScene.setLooks(draftLooks);
+      window.OfficeScene.drawPortrait($(`look-${agent}`).querySelector(".portrait"), agent);
+    });
+    choices.append(button);
+  }
+  row.append(label, choices);
+  return row;
+}
+
+async function saveLooks() {
+  try {
+    const res = await fetch("/api/looks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ looks: draftLooks }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast(data.error || S().error_status(res.status));
+      return false;
+    }
+    savedLooks = data.looks;
+    window.OfficeScene?.setLooks(savedLooks);
+    return true;
+  } catch {
+    toast(S().no_connection);
+    return false;
+  }
+}
+
+function shuffleLooks() {
+  const { styles, hair, skin } = window.OfficeScene.lookOptions;
+  const any = (list) => list[Math.floor(Math.random() * list.length)];
+  for (const agent of AGENTS) {
+    draftLooks[agent] = { style: any(styles), hair: any(Object.keys(hair)), skin: any(Object.keys(skin)) };
+  }
+  renderLooks();
+}
+
 // ---------- server ----------
 
 function toast(message) {
@@ -1385,6 +1546,24 @@ document.querySelectorAll("[data-drawer]").forEach((button) => {
 });
 window.addEventListener("office:agent-click", (e) => openDrawer(e.detail.agent, $("scene")));
 $("drawer-close").addEventListener("click", closeDrawer);
+$("drawer-look").addEventListener("click", () => openLooks(drawerAgent));
+$("looks-shuffle").addEventListener("click", shuffleLooks);
+$("looks-close").addEventListener("click", () => $("looks-dialog").close());
+$("looks-done").addEventListener("click", async () => {
+  if (await saveLooks()) {
+    looksFirstTime = false;
+    $("looks-dialog").close();
+  }
+});
+$("looks-dialog").addEventListener("close", () => {
+  if (looksFirstTime) {
+    // However the first time ends, what is shown is kept, so the question is not asked again.
+    looksFirstTime = false;
+    saveLooks();
+    return;
+  }
+  window.OfficeScene?.setLooks(savedLooks); // closed without Done: back to what was saved
+});
 $("btn-projects").addEventListener("click", () => projectAction("/api/projects/close"));
 $("new-project-form").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1442,3 +1621,4 @@ setTaskDeveloper(savedDeveloper);
 setTimeMode(savedTime);
 connect();
 checkClaude();
+loadLooks();

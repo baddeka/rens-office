@@ -11,6 +11,8 @@ from pathlib import Path
 from .agents import Office
 from .core import Busy
 from .i18n import LANGUAGES, t
+from .looks import SETTING as LOOKS_SETTING
+from .looks import clean_looks, load_looks
 from .memory import STATE_FILE, safe_file_name
 from .settings import save_setting
 
@@ -109,6 +111,23 @@ class Projects:
                 save_setting(self.settings_file, "lang", lang)  # the next start opens in it
             except OSError:
                 pass
+
+    def looks(self) -> dict:
+        """How the agents look; `first_time` until the user has picked once, so the page asks."""
+        looks = load_looks(self.settings_file)
+        return {"looks": looks, "first_time": looks is None}
+
+    def set_looks(self, value) -> dict:
+        try:
+            looks = clean_looks(value)
+        except ValueError:
+            raise ValueError(t(self.lang, "bad_looks")) from None
+        if self.settings_file is not None:
+            try:
+                save_setting(self.settings_file, LOOKS_SETTING, looks)
+            except OSError as e:
+                raise ValueError(t(self.lang, "looks_not_saved", error=e.strerror or e)) from None
+        return {"looks": looks, "first_time": False}
 
     def wait_for_project(self) -> queue.Queue:
         q: queue.Queue = queue.Queue()

@@ -84,6 +84,7 @@
   };
   const DEVELOPERS = ["backend", "frontend"];
 
+
   // Statuses in which an agent has nothing to do and may rest.
   const RESTFUL = {
     backend: ["idle"], frontend: ["idle"], reviewer: ["idle", "approved", "rejected"], ideator: ["idle", "ready"],
@@ -140,6 +141,30 @@
       ".HHHHHHHH.",
       "..SSSSSS..",
       "...SSSS...",
+    ],
+    headShort: [
+      "..HHHHHH..",
+      ".HHhhHHHH.",
+      "HHHHHHHHHH",
+      "HHHHHHHHHH",
+      "SHHHHHHHHS",
+      "SHHHHHHHHS",
+      ".HHHHHHHH.",
+      "..SSSSSS..",
+      "...SSSS...",
+    ],
+    // falls past the shoulders
+    headLong: [
+      "..HHHHHH..",
+      ".HHhhHHHH.",
+      "HHHHHHHHHH",
+      "HHHHHHHHHH",
+      "HHHHHHHHHH",
+      "HHHHHHHHHH",
+      "HHHHHHHHHH",
+      "HHhHHHHHhH",
+      "HH.SSSS.HH",
+      "H..SSSS..H",
     ],
     body: [
       "...TTTTTTTT...",
@@ -873,7 +898,7 @@
     if (activity === "nap" || activity === "sleep") headDy = 3;
 
     // arms behind the body first
-    const hand = (x, hy) => rect(c, x, hy, 2, 2, C.skin);
+    const hand = (x, hy) => rect(c, x, hy, 2, 2, a.skin);
     switch (activity) {
       case "celebrate":
       case "stretch": {
@@ -938,7 +963,7 @@
 
     sprite(c, SPRITES.body, cx - 7, y + 5 + (headDy > 1 ? 1 : 0), { T, t: a.shirtDark });
     sprite(c, SPRITES[a.head], cx - 5 + headDx, y + a.headY + headDy, {
-      H: a.hair, h: a.hairLight, K: "#1b1d22", S: C.skin, B: a.beanie, b: a.beanieDark, P: "#fff4e0",
+      H: a.hair, h: a.hairLight, K: "#1b1d22", S: a.skin, B: a.beanie, b: a.beanieDark, P: "#fff4e0",
     });
 
     sprite(c, SPRITES.chair, cx - 8, y + 11, { O: C.outline, L: C.chairLight, C: C.chair, D: C.chairDark });
@@ -1258,6 +1283,42 @@
     canvas.style.cursor = agentAt(event) ? "pointer" : "";
   });
 
+  // What the user can change about each agent (office/looks.py has the same names). Shirts stay the
+  // agent's colour, which the page uses to tell them apart.
+  const LOOK_STYLES = {
+    headphones: "headBackend", tuft: "headReviewer", buns: "headFrontend", beanie: "headIdeator",
+    short: "headShort", long: "headLong",
+  };
+  const HAIR_COLORS = {
+    black: ["#2d2a26", "#4a443d"], brown: ["#4a3022", "#6b4732"], auburn: ["#8a4a26", "#a8633a"],
+    ginger: ["#c8642c", "#e08550"], blonde: ["#d9a441", "#efc46a"], teal: ["#1f8a8a", "#35b8b0"],
+    pink: ["#d0508f", "#ea78ad"], silver: ["#a9a9b8", "#cfcfdb"],
+  };
+  const SKIN_TONES = { light: "#f6d3b3", fair: "#f0c095", medium: "#d9a074", tan: "#b0744a", deep: "#7a4a2e" };
+  const DEFAULT_LOOKS = {
+    backend: { style: "headphones", hair: "black", skin: "fair" },
+    reviewer: { style: "tuft", hair: "auburn", skin: "fair" },
+    frontend: { style: "buns", hair: "teal", skin: "fair" },
+    ideator: { style: "beanie", hair: "blonde", skin: "fair" },
+  };
+
+  // Puts a look on each agent; anything missing or unknown keeps that agent's own.
+  function setLooks(looks) {
+    for (const [name, a] of Object.entries(AGENTS)) {
+      const own = DEFAULT_LOOKS[name];
+      const look = { ...own, ...(looks?.[name] || {}) };
+      const head = LOOK_STYLES[look.style] || LOOK_STYLES[own.style];
+      [a.hair, a.hairLight] = HAIR_COLORS[look.hair] || HAIR_COLORS[own.hair];
+      a.skin = SKIN_TONES[look.skin] || SKIN_TONES[own.skin];
+      a.head = head;
+      a.headY = 6 - SPRITES[head].length; // a taller head starts higher, so every face sits on the neck
+      a.beanie = a.beanie || "#e8743b"; // anyone may pick the beanie
+      a.beanieDark = a.beanieDark || "#c25a26";
+    }
+  }
+
+  setLooks(null); // the agents' own looks until the page sends the user's
+
   function drawPortrait(target, name) {
     const a = AGENTS[name];
     const c = target.getContext("2d");
@@ -1266,8 +1327,8 @@
     rect(c, 0, 0, 20, 20, a.portrait);
     rect(c, 0, 15, 20, 5, C.chair);
     sprite(c, SPRITES.body, 3, 12, { T: a.shirt, t: a.shirtDark });
-    sprite(c, SPRITES[a.head], 5, a.headY === -3 ? 4 : 3, {
-      H: a.hair, h: a.hairLight, K: "#1b1d22", S: C.skin, B: a.beanie, b: a.beanieDark, P: "#fff4e0",
+    sprite(c, SPRITES[a.head], 5, 7 + a.headY, {
+      H: a.hair, h: a.hairLight, K: "#1b1d22", S: a.skin, B: a.beanie, b: a.beanieDark, P: "#fff4e0",
     });
   }
 
@@ -1298,8 +1359,15 @@
     return idea && DEVELOPERS.includes(idea.developer) ? idea.developer : null;
   }
 
+
   window.OfficeScene = {
     drawPortrait,
+    lookOptions: { styles: Object.keys(LOOK_STYLES), hair: HAIR_COLORS, skin: SKIN_TONES },
+    defaultLooks: () => JSON.parse(JSON.stringify(DEFAULT_LOOKS)),
+    setLooks(looks) {
+      setLooks(looks);
+      draw();
+    },
     restOf: (name) => restShown[name] || "",
     setTimeMode(mode) {
       timeMode = ["day", "night"].includes(mode) ? mode : "auto";

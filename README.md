@@ -124,6 +124,9 @@ from that design. It only gets Figma's read-only tools.
 **Model per agent.** idearen can think on Haiku while frontren builds on Opus. Your choices and the
 language (English or Russian) are remembered.
 
+**Your team's look.** The first time you open the office, you pick each agent's hairstyle, hair
+color and skin tone; their card has a button to change it later.
+
 **Day and night.** The office follows your clock. Idle agents read, sketch, juggle or nap; at night
 they sleep, and whoever still has work keeps going by the desk lamp.
 

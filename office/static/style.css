@@ -449,6 +449,69 @@ code {
 
 /* ---------- toast ---------- */
 
+/* ---------- how the agents look ---------- */
+
+.drawer-look { min-height: 32px; margin-top: 4px; padding: 0; }
+.looks {
+  width: min(980px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 3px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--shadow);
+}
+.looks::backdrop { background: rgb(20 16 28 / 55%); }
+.looks-head { display: flex; align-items: flex-start; gap: 12px; padding: 18px 18px 0; }
+.looks-head > div { flex: 1; min-width: 0; }
+.looks-head h2 { margin: 0; font: 20px/1.2 var(--pixel-font); letter-spacing: 0.06em; }
+.looks-head p { margin: 8px 0 0; color: var(--muted); }
+.looks-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px;
+  padding: 16px 18px;
+}
+.look-card {
+  --accent: var(--backend);
+  padding: 12px;
+  background: var(--panel-2);
+  border: 3px solid var(--ink);
+  border-top: 8px solid var(--accent);
+}
+.look-card[data-agent="frontend"] { --accent: var(--frontend); }
+.look-card[data-agent="reviewer"] { --accent: var(--reviewer); }
+.look-card[data-agent="ideator"] { --accent: var(--ideator); }
+.look-card header { display: flex; align-items: center; gap: 12px; }
+.look-card h3 { margin: 0; font: 18px/1.2 var(--pixel-font); }
+.look-card header p { margin: 4px 0 0; color: var(--muted); font-size: 16px; }
+.look-row { margin-top: 12px; }
+.look-label { display: block; margin-bottom: 6px; font: 13px/1.2 var(--pixel-font); letter-spacing: 0.06em; color: var(--muted); }
+.look-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.look-choices .chip {
+  min-height: 34px;
+  padding: 4px 10px;
+  font: 16px/1 var(--text-font);
+  color: var(--text);
+  background: var(--panel);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+.look-choices .chip[aria-pressed="true"] { color: #fff; background: var(--accent); }
+.look-choices .swatch { width: 34px; height: 34px; padding: 0; border: 3px solid var(--ink); cursor: pointer; }
+.look-choices .swatch[aria-pressed="true"] { outline: 3px solid var(--accent); outline-offset: 2px; }
+.look-choices button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.looks-foot {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px 18px;
+  background: var(--panel);
+  border-top: 3px solid var(--ink);
+}
+
 .project-checks { border-color: var(--warn); }
 .project-checks p { margin: 8px 0; }
 .checks-list { margin: 8px 0 12px; padding-left: 20px; }

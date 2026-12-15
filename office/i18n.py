@@ -119,6 +119,8 @@ MESSAGES = {
         ),
         "styles_before": "Directions you already proposed, so propose different ones unless the brief asks for them: {names}",
         "unknown_language": "Unknown language",
+        "bad_looks": "Pick a hairstyle, a hair color and a skin tone from the ones offered",
+        "looks_not_saved": "Could not save the looks: {error}",
         "claude_missing": "Claude Code is not installed, so the agents can't work yet. Install it from "
         "https://code.claude.com, sign in with `claude auth login`, then reload the page.",
         "claude_signed_out": "Nobody is signed in to Claude Code on this computer. Run `claude auth login` in a "
@@ -298,6 +300,8 @@ MESSAGES = {
         ),
         "styles_before": "Стили, которые ты уже предлагал; предложи другие, если в запросе не сказано иначе: {names}",
         "unknown_language": "Неизвестный язык",
+        "bad_looks": "Выбери причёску, цвет волос и тон кожи из предложенных",
+        "looks_not_saved": "Не удалось сохранить внешность: {error}",
         "claude_missing": "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с "
         "https://code.claude.com, войди командой `claude auth login` и обнови страницу.",
         "claude_signed_out": "На этом компьютере никто не вошёл в Claude Code. Выполни в терминале "
