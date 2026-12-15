@@ -18,7 +18,8 @@ and are skipped otherwise.
 
 ## Where things are
 
-- `office/agents.py` is the office itself: the agents, their prompts, the review loop and the project's memory.
+- `office/agents.py` puts the office together from one module per concern; its docstring lists them
+  (`team.py` for the agents and their prompts, `build.py`, `review.py`, `memory.py` and so on).
 - `office/server.py` serves the page; `office/static/` is the page and the pixel office.
 - `office/skills/` holds each agent's skills, as Claude Code plugins.
 - `reviewer/` is the review engine, also usable alone as `ai-review`.

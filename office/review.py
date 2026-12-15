@@ -108,6 +108,11 @@ class Reviewing:
                 # The developers can still edit .ai-review.toml, so without Bash its commands must not run either.
                 self._log_entry("reviewer", "check", self._t("checks_skipped"))
                 checks = []
+            elif checks and not self._checks_allowed(checks):
+                # Commands the office's agents did not write run only once the user allows them (checks.py).
+                waiting = self.pending_checks is not None
+                self._log_entry("reviewer", "check", self._t("checks_waiting" if waiting else "checks_refused"))
+                checks = []
             for command in checks:
                 self._announce("reviewer", "running", command=command[:60])
                 try:

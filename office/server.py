@@ -209,6 +209,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 "/api/style": lambda: office().choose_style(body.get("index")),
                 "/api/preview": lambda: office().refresh_preview(),
                 "/api/limits": lambda: office().refresh_limits(),
+                "/api/checks": lambda: office().decide_checks(body.get("allow") is True, body.get("digest")),
                 "/api/choice": lambda: office().set_choice(
                     str(body.get("agent", "")), body.get("model") or None, body.get("effort") or None
                 ),

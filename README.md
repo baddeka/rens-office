@@ -154,6 +154,9 @@ Updates come only as tagged releases, never straight from `main`, and only after
 changed and said yes. `RENS_OFFICE_UPDATE=no` turns the check off, `=yes` skips the question. To
 install one exact release, put its tag in the installer's address instead of `HEAD`.
 
+Opening a repository from elsewhere: its `.ai-review.toml` can list commands to run before every
+review. The office shows you those commands and runs them only after you allow them, and asks again
+when they change outside the office.
 
 ## Options
 

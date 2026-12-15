@@ -10,7 +10,7 @@ from reviewer import claude_code, llm
 from reviewer.context import FileSnapshot, ReviewContext, collect_diff
 
 from .conftest import wait_for_file
-from .test_office import fake_claude, request, server  # noqa: F401 (fixtures)
+from .test_office import fake_claude, request, server, write_checks  # noqa: F401 (fixtures)
 
 MAJOR = json.dumps({"summary": "bad", "issues": [{
     "severity": "major", "file": "app.py", "line": 1, "title": "Division by zero",
@@ -209,7 +209,7 @@ def test_http_autopilot(server):  # noqa: F811
 
 def test_failing_checks_send_work_back_without_a_model_review(fake_claude, tmp_path):
     office = Office(tmp_path / "ws")
-    (tmp_path / "ws" / ".ai-review.toml").write_text('checks = ["echo boom; exit 1"]\n')
+    write_checks(office, 'checks = ["echo boom; exit 1"]\n')
     office.start_task("x")
     office.wait_idle()
 
@@ -227,7 +227,7 @@ def test_failing_checks_send_work_back_without_a_model_review(fake_claude, tmp_p
 def test_fast_fail_can_be_turned_off(fake_claude, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE_REVIEW", CLEAN)
     office = Office(tmp_path / "ws")
-    (tmp_path / "ws" / ".ai-review.toml").write_text('checks = ["exit 1"]\nfast_fail = false\n')
+    write_checks(office, 'checks = ["exit 1"]\nfast_fail = false\n')
     office.start_task("x")
     office.wait_idle()
 

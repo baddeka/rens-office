@@ -141,6 +141,7 @@ class Building:
             self.desks[other].reply = None
         if desk.session_id is None:
             prompt = self._project_context(with_task) + prompt
+        self._note_checks_before_run()
         desk.run = ClaudeCodeRun(
             # The language goes in every message: a resumed session keeps its original system prompt.
             f"{prompt}\n\n{self._t('reply_in')}",
@@ -164,6 +165,7 @@ class Building:
         try:
             result = run.run(lambda e: self._on_agent_event(developer, e))
         except Exception as e:
+            self._trust_checks_the_developer_wrote()
             # Any failure must end in "idle": a stuck "working" would block the office for good.
             stopped = isinstance(e, ClaudeCodeStopped)
             self._log_entry(developer, "error", self._t("log_stopped") if stopped else str(e))
@@ -177,6 +179,7 @@ class Building:
                 if desk.run is run:  # a new task may already have its own run
                     desk.run = None
 
+        self._trust_checks_the_developer_wrote()
         with self._lock:
             desk.session_id = result.session_id or desk.session_id
             desk.reply = result.text or None

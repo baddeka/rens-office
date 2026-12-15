@@ -44,6 +44,13 @@ def make_office(tmp_path):
     return Office(tmp_path / "ws", lang="ru")
 
 
+def write_checks(office, toml: str) -> None:
+    """The project's checks, written by hand as the user would, and allowed as the user would."""
+    (office.workspace / ".ai-review.toml").write_text(toml)
+    office._look_at_checks()
+    office.decide_checks(True, office.pending_checks["digest"])
+
+
 def projects_with(office, tmp_path):
     """A project list with `office` already open, for the HTTP tests."""
     projects = Projects(tmp_path / "projects", lambda folder, lang: Office(folder, lang=lang), lang=office.lang)
@@ -211,7 +218,7 @@ def test_full_office_cycle(fake_claude, tmp_path, monkeypatch):
 
 def test_review_runs_project_checks(fake_claude, tmp_path):
     office = make_office(tmp_path)
-    (tmp_path / "ws" / ".ai-review.toml").write_text('checks = ["exit 1"]\n')
+    write_checks(office, 'checks = ["exit 1"]\n')
     office.start_task("x")
     office.wait_idle()
 
@@ -502,7 +509,7 @@ def test_shutdown_stops_a_review_in_progress(fake_claude, tmp_path, monkeypatch)
     office.start_task("x")
     office.wait_idle()
     pid_file = tmp_path / "check.pid"
-    (tmp_path / "ws" / ".ai-review.toml").write_text(f'checks = ["sleep 30 & echo $! > {pid_file}; wait"]\n')
+    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait"]\n')
     office.request_review()
     child = int(wait_for_file(pid_file))
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from reviewer import context
 
+from .checks import checks_digest
 from .designer import StylesError, parse_styles
 from .team import DEVELOPERS, MAX_ROUNDS, NAMES
 
@@ -55,6 +56,7 @@ class Memory:
             "history": self.history,
             "cost_usd": round(self.cost_usd, 4),
             "max_rounds": self.autopilot["max_rounds"],
+            "checks": self.checks_decision,
         }
 
     def _save_state(self) -> None:
@@ -99,6 +101,11 @@ class Memory:
             rounds = saved.get("max_rounds")
             if isinstance(rounds, int) and 1 <= rounds <= MAX_ROUNDS:
                 self.autopilot["max_rounds"] = rounds
+            if "checks" in saved:
+                self.checks_decision = _checks_decision(saved["checks"])
+            else:
+                # Saved before the office asked about checks: it has been running them, so they stay allowed.
+                self.checks_decision = {"digest": checks_digest(self._project_checks()), "allowed": True}
         self._log.extend(_read_log(self.workspace / LOG_FILE))
         self._saved = json.dumps(self._remembered(), ensure_ascii=False, indent=1)
 
@@ -286,6 +293,16 @@ def _styles(value) -> dict | None:
         "recommended": best,
         "chosen": chosen if isinstance(chosen, int) and 0 <= chosen < len(directions) else None,
     }
+
+
+def _checks_decision(value) -> dict | None:
+    ok = (
+        isinstance(value, dict)
+        and isinstance(value.get("digest"), str)
+        and re.fullmatch(r"[0-9a-f]{64}", value["digest"]) is not None
+        and isinstance(value.get("allowed"), bool)
+    )
+    return {"digest": value["digest"], "allowed": value["allowed"]} if ok else None
 
 
 def _done(value) -> bool:

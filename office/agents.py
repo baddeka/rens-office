@@ -7,6 +7,7 @@
 - repo.py: the project's git repository
 - build.py: tasks, fixes after a review, and accepting the work
 - review.py: the checks, the look at the page, and checkren's verdict
+- checks.py: which of the project's checks may run: those the office's agents didn't write wait for an OK
 - ideas.py / styles.py: idearen's ideas and frontren's style directions
 - autopilot.py: the work -> review -> fixes loop
 - looking.py: the office's look at the project's page
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 from .autopilot import Autopilot
 from .build import Building, rework_prompt
+from .checks import Checks
 from .core import Busy, Desk, OfficeCore, file_names, shorten
 from .ideas import Ideas
 from .limits import Limits, limit_windows
@@ -30,7 +32,7 @@ from .team import DEVELOPER_TOOLS, DEVELOPERS, NAMES, ROLES, SKILLS_DIR, describ
 from .uploads import Uploads
 
 
-class Office(Building, Reviewing, Ideas, Styles, Autopilot, Looking, Limits, Uploads, Memory, Repo, OfficeCore):
+class Office(Building, Reviewing, Checks, Ideas, Styles, Autopilot, Looking, Limits, Uploads, Memory, Repo, OfficeCore):
     """One project's office. Its parts share the state OfficeCore sets up; see the module notes above."""
 
 

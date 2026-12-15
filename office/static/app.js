@@ -45,6 +45,10 @@ const STRINGS = {
       btn_stop: "Stop",
       autopilot_label: "AUTOPILOT",
       rounds_label: "Max rounds",
+      checks_title: "THIS PROJECT'S CHECKS",
+      checks_text: "This project runs these commands on your computer before every review. They come from its .ai-review.toml, and the office's agents didn't write them. Run them only if you trust where the project came from.",
+      checks_allow: "Run them",
+      checks_refuse: "Don't run",
       preview_title: "PREVIEW",
       preview_open: "Open ↗",
       preview_refresh: "Look again",
@@ -190,6 +194,10 @@ const STRINGS = {
       btn_stop: "Стоп",
       autopilot_label: "АВТОПИЛОТ",
       rounds_label: "Раундов, не больше",
+      checks_title: "ПРОВЕРКИ ПРОЕКТА",
+      checks_text: "Перед каждым ревью этот проект запускает на твоём компьютере эти команды. Они из его .ai-review.toml, и писали их не агенты офиса. Разрешай, только если доверяешь, откуда этот проект.",
+      checks_allow: "Запускать",
+      checks_refuse: "Не запускать",
       preview_title: "ПРЕВЬЮ",
       preview_open: "Открыть ↗",
       preview_refresh: "Посмотреть снова",
@@ -461,6 +469,7 @@ function render(s) {
   renderAutopilot(s.autopilot);
   renderIdeas(s, busy);
   renderStyles(s, busy);
+  renderChecks(s.pending_checks);
   renderPreview(s.preview);
   renderVerdict(s.verdict, ownerOf(s));
   if (drawerAgent) renderDrawer();
@@ -587,6 +596,22 @@ function renderIdeas(s, busy) {
 // ---------- the page as the office saw it ----------
 
 let previewKey = "";
+
+// Commands from the project's .ai-review.toml that wait for the user's OK before they run (checks.py).
+function renderChecks(pending) {
+  const panel = $("project-checks");
+  panel.hidden = !pending;
+  if (!pending) return;
+  // Text nodes only: the commands come from the project, never markup.
+  $("checks-list").replaceChildren(...pending.commands.map((command) => {
+    const item = document.createElement("li");
+    const code = document.createElement("code");
+    code.textContent = command;
+    item.append(code);
+    return item;
+  }));
+  panel.dataset.digest = pending.digest;
+}
 
 function renderPreview(preview) {
   const box = $("preview");
@@ -1203,6 +1228,10 @@ $("style-form").addEventListener("submit", async (e) => {
 });
 $("btn-styles-stop").addEventListener("click", () => post("/api/stop", { agent: "frontend" }));
 $("preview-refresh").addEventListener("click", () => post("/api/preview"));
+for (const [id, allow] of [["checks-allow", true], ["checks-refuse", false]]) {
+  // The list the user saw goes back with the answer, so a list changed since is never approved.
+  $(id).addEventListener("click", () => post("/api/checks", { allow, digest: $("project-checks").dataset.digest }));
+}
 $("style-cards").addEventListener("click", (e) => {
   const button = e.target.closest(".style-choose");
   if (button && !button.disabled) post("/api/style", { index: Number(button.dataset.index) });

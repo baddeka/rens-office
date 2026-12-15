@@ -133,10 +133,17 @@ class OfficeCore:
         self.limits: list[dict] | None = None
         # halted: why the current autopilot run ended ("approved", "limit", "error", "stopped").
         self.autopilot = {"enabled": False, "max_rounds": DEFAULT_ROUNDS, "round": 0, "halted": None}
+        # The user's answer about the project's checks: {"digest", "allowed"} for one exact list of
+        # commands; the checks waiting for that answer, {"commands", "digest"}; and the checks as a
+        # developer's run started, to tell the ones it wrote (see checks.py).
+        self.checks_decision: dict | None = None
+        self.pending_checks: dict | None = None
+        self._checks_before: str | None = None
 
         self._ensure_repo()
         self._saved: str | None = None
         self._load_state()
+        self._look_at_checks()
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -161,6 +168,7 @@ class OfficeCore:
                 "preview": {**self.preview, "port": self.preview_port} if self.preview else None,
                 "lang": self.lang,
                 "autopilot": dict(self.autopilot),
+                "pending_checks": dict(self.pending_checks) if self.pending_checks else None,
                 "skills": {
                     role: [
                         {"name": s["name"], "label": self._skill_label(s)} for s in skills
