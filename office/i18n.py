@@ -121,6 +121,7 @@ MESSAGES = {
         "unknown_language": "Unknown language",
         "bad_looks": "Pick a hairstyle, a hair color and a skin tone from the ones offered",
         "looks_not_saved": "Could not save the looks: {error}",
+        "bad_room": "Pick the walls, the floor, the picture and the extras from the ones offered",
         "claude_missing": "Claude Code is not installed, so the agents can't work yet. Install it from "
         "https://code.claude.com, sign in with `claude auth login`, then reload the page.",
         "claude_signed_out": "Nobody is signed in to Claude Code on this computer. Run `claude auth login` in a "
@@ -302,6 +303,7 @@ MESSAGES = {
         "unknown_language": "Неизвестный язык",
         "bad_looks": "Выбери причёску, цвет волос и тон кожи из предложенных",
         "looks_not_saved": "Не удалось сохранить внешность: {error}",
+        "bad_room": "Выбери стены, пол, картину и детали из предложенных",
         "claude_missing": "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с "
         "https://code.claude.com, войди командой `claude auth login` и обнови страницу.",
         "claude_signed_out": "На этом компьютере никто не вошёл в Claude Code. Выполни в терминале "

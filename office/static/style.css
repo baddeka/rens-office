@@ -512,6 +512,17 @@ code {
   border-top: 3px solid var(--ink);
 }
 
+.room-tools { display: flex; justify-content: flex-end; margin-top: 8px; }
+.room-tools .link { min-height: 32px; }
+/* The room stays in sight while it is decorated: the dialog sits beside it, or below on a phone. */
+.room-dialog { --accent: #3a3346; width: min(520px, calc(100vw - 32px)); margin: auto auto 16px; max-height: 58vh; }
+.room-dialog::backdrop { background: rgb(20 16 28 / 12%); }
+.room-options { padding: 4px 18px 16px; }
+.room-options .look-choices .swatch { width: 40px; }
+@media (min-width: 1180px) {
+  .room-dialog { margin: 96px 24px auto auto; max-height: calc(100vh - 120px); }
+}
+
 .project-checks { border-color: var(--warn); }
 .project-checks p { margin: 8px 0; }
 .checks-list { margin: 8px 0 12px; padding-left: 20px; }

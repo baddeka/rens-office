@@ -146,6 +146,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 return self._json(HTTPStatus.OK, account.claude_status())
             if path == "/api/looks":
                 return self._json(HTTPStatus.OK, projects.looks())
+            if path == "/api/room":
+                return self._json(HTTPStatus.OK, projects.room())
             if path.startswith("/preview/"):
                 # A screenshot from the office's last look at the open project's page.
                 office = projects.office
@@ -197,6 +199,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 "/api/projects/close": projects.close,
                 "/api/lang": lambda: projects.set_language(str(body.get("lang", ""))),
                 "/api/looks": lambda: projects.set_looks(body.get("looks")),
+                "/api/room": lambda: projects.set_room(body.get("room")),
                 "/api/task": lambda: office().start_task(
                     str(body.get("text", "")), str(body.get("developer", "backend")), files=body.get("files")
                 ),

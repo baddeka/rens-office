@@ -84,6 +84,25 @@
   };
   const DEVELOPERS = ["backend", "frontend"];
 
+  // The room as the user decorated it (office/looks.py has the same names).
+  const WALLS = {
+    sky: { top: "#c7d1e0", shade: "#b3bfd2", wains1: "#6c7da3", wains2: "#7b8cb2", trim: "#56658a" },
+    mint: { top: "#d2e8da", shade: "#bcd9c6", wains1: "#4f8f72", wains2: "#5fa083", trim: "#3d7058" },
+    peach: { top: "#f4d8c6", shade: "#e9c4ad", wains1: "#b0674a", wains2: "#c27a5b", trim: "#8a4d36" },
+    lavender: { top: "#ddd4ee", shade: "#cabee3", wains1: "#7a62a8", wains2: "#8a73b8", trim: "#5e4a87" },
+    cream: { top: "#f2ead8", shade: "#e4d9c1", wains1: "#a08a62", wains2: "#b09a72", trim: "#7d6a48" },
+    night: { top: "#3d4669", shade: "#343c5c", wains1: "#232a45", wains2: "#2a3252", trim: "#1b2138" },
+  };
+  const FLOORS = {
+    oak: { kind: "planks", base: "#eaa96b", dark: "#d18a4e", light: "#f5c18c" },
+    walnut: { kind: "planks", base: "#9a6440", dark: "#7a4c2e", light: "#b07a52" },
+    tiles: { kind: "tiles", base: "#e6e1d6", dark: "#b9b2a4", light: "#f4f1ea" },
+    carpet: { kind: "carpet", base: "#7d8fb8", dark: "#6b7ca3", light: "#93a3c9" },
+  };
+  const ARTS = ["landscape", "abstract", "moon"];
+  const DEFAULT_ROOM = { wall: "sky", floor: "oak", art: "landscape", plant: true, rug: false, cat: false };
+  let room = { ...DEFAULT_ROOM };
+
 
   // Statuses in which an agent has nothing to do and may rest.
   const RESTFUL = {
@@ -274,6 +293,17 @@
     star: [".X.", "XXX", ".X."],
     heart: ["X.X", "XXX", ".X."],
     moon: [".XXX.", "XX...", "XX...", "XX...", ".XXX."],
+    cat: [
+      "...O....O......",
+      "..OcO..OcO.....",
+      "..OccOOccO.....",
+      ".OcccccccOOOO..",
+      ".OcKcccKcdccdO.",
+      ".OcccwwccccccdO",
+      "OdcccccccdcccOO",
+      "OccccccccccccO.",
+      ".OOOOOOOOOOOO..",
+    ],
     plant: [
       ".....G.....g....",
       "....GG....gg..G.",
@@ -354,28 +384,46 @@
   // ---------- static background ----------
 
   function drawWall(c) {
-    rect(c, 0, 0, W, 36, C.wallTop);
-    rect(c, 0, 0, W, 2, C.wallShade);
+    const wall = WALLS[room.wall];
+    rect(c, 0, 0, W, 36, wall.top);
+    rect(c, 0, 0, W, 2, wall.shade);
     for (let y = 37; y < 60; y += 2) {
       for (let x = 0; x < W; x += 2) {
-        rect(c, x, y, 2, 2, ((x + y) / 2) % 2 ? C.wains1 : C.wains2);
+        rect(c, x, y, 2, 2, ((x + y) / 2) % 2 ? wall.wains1 : wall.wains2);
       }
     }
-    rect(c, 0, 35, W, 2, C.trim);
+    rect(c, 0, 35, W, 2, wall.trim);
     rect(c, 0, 60, W, 4, C.base);
     rect(c, 0, 64, W, 1, C.baseDark);
   }
 
   function drawFloor(c) {
-    for (let row = 0, y = 65; y < H; row++, y += 8) {
-      const offset = row % 2 ? -8 : 0;
-      for (let x = offset; x < W; x += 16) {
-        rect(c, x, y, 16, 8, C.floor);
-        rect(c, x, y, 15, 1, C.floorLight);
-        rect(c, x, y + 7, 16, 1, C.floorDark);
-        rect(c, x + 15, y, 1, 8, C.floorDark);
-        rect(c, x + 4, y + 3, 1, 1, C.floorDark);
-        rect(c, x + 10, y + 4, 1, 1, C.floorDark);
+    const floor = FLOORS[room.floor];
+    if (floor.kind === "planks") {
+      for (let row = 0, y = 65; y < H; row++, y += 8) {
+        const offset = row % 2 ? -8 : 0;
+        for (let x = offset; x < W; x += 16) {
+          rect(c, x, y, 16, 8, floor.base);
+          rect(c, x, y, 15, 1, floor.light);
+          rect(c, x, y + 7, 16, 1, floor.dark);
+          rect(c, x + 15, y, 1, 8, floor.dark);
+          rect(c, x + 4, y + 3, 1, 1, floor.dark);
+          rect(c, x + 10, y + 4, 1, 1, floor.dark);
+        }
+      }
+    } else if (floor.kind === "tiles") {
+      for (let row = 0, y = 65; y < H; row++, y += 10) {
+        for (let col = 0, x = 0; x < W; col++, x += 10) {
+          rect(c, x, y, 10, 10, (row + col) % 2 ? floor.base : floor.light);
+          rect(c, x, y + 9, 10, 1, floor.dark);
+          rect(c, x + 9, y, 1, 10, floor.dark);
+        }
+      }
+    } else {
+      rect(c, 0, 65, W, H - 65, floor.base);
+      // a little texture, the same every time
+      for (let y = 66; y < H; y += 3) {
+        for (let x = (y * 7) % 5; x < W; x += 5) rect(c, x, y, 1, 1, (x + y) % 2 ? floor.dark : floor.light);
       }
     }
     // shadow where the floor meets the wall
@@ -434,6 +482,24 @@
   function drawPicture(c, x, y) {
     rect(c, x, y, 24, 20, C.outline);
     rect(c, x + 1, y + 1, 22, 18, C.doorDark);
+    if (room.art === "abstract") {
+      rect(c, x + 3, y + 3, 18, 14, "#f1e6cf");
+      rect(c, x + 5, y + 5, 6, 6, C.red);
+      rect(c, x + 6, y + 4, 4, 8, C.red);
+      rect(c, x + 12, y + 9, 7, 6, C.blue);
+      for (let i = 0; i < 5; i++) rect(c, x + 13 + i, y + 4 + i, 5 - i, 1, C.yellow);
+      rect(c, x + 4, y + 14, 8, 1, C.outline);
+      return;
+    }
+    if (room.art === "moon") {
+      rect(c, x + 3, y + 3, 18, 14, "#1d2747");
+      rect(c, x + 5, y + 5, 5, 5, "#f2e6a8");
+      rect(c, x + 6, y + 4, 3, 7, "#f2e6a8");
+      rect(c, x + 4, y + 6, 7, 3, "#f2e6a8");
+      rect(c, x + 7, y + 5, 3, 4, "#1d2747"); // the shadow that makes it a crescent
+      for (const [sx, sy] of [[14, 5], [18, 8], [12, 11], [17, 14], [15, 9]]) rect(c, x + sx, y + sy, 1, 1, C.white);
+      return;
+    }
     rect(c, x + 3, y + 3, 18, 14, "#7fc3f0");
     rect(c, x + 3, y + 12, 18, 5, "#5bb560");
     rect(c, x + 6, y + 9, 2, 5, "#7a4a26");
@@ -503,6 +569,21 @@
     rect(c, x + 12, y - 10, 1, 1, C.red);
     rect(c, x + 20, y - 3, 4, 4, C.white);
     rect(c, x + 24, y - 2, 1, 2, C.white);
+  }
+
+  // Under frontren's and idearen's desks, when the user wants one.
+  function drawRug(c, x, y) {
+    const w = 132;
+    const h = 30;
+    rect(c, x, y, w, h, C.outline);
+    rect(c, x + 1, y + 1, w - 2, h - 2, "#b5485c");
+    rect(c, x + 3, y + 3, w - 6, h - 6, "#e8c07a");
+    rect(c, x + 4, y + 4, w - 8, h - 8, "#8f3348");
+    for (let dx = 10; dx < w - 10; dx += 16) {
+      for (let i = 0; i < 4; i++) rect(c, x + dx + 3 - i, y + 11 + i, 2 * i + 2, 1, "#e8c07a");
+      for (let i = 0; i < 3; i++) rect(c, x + dx + 1 + i, y + 15 + i, 6 - 2 * i, 1, "#e8c07a");
+    }
+    for (let fx = x + 2; fx < x + w - 2; fx += 3) rect(c, fx, y + h, 1, 2, "#e8c07a"); // fringe
   }
 
   function drawDesk(c, name) {
@@ -602,9 +683,13 @@
     drawBin(c, 8, 118);
     drawBin(c, 308, 120);
     drawCoffee(c, 12, 152);
-    sprite(c, SPRITES.plant, 290, 152, {
-      G: C.leaf, g: C.leafDark, L: C.leafLight, O: C.outline, P: C.pot, p: C.potDark,
-    });
+    if (room.rug) drawRug(c, 96, 147);
+    if (room.plant) {
+      sprite(c, SPRITES.plant, 290, 152, {
+        G: C.leaf, g: C.leafDark, L: C.leafLight, O: C.outline, P: C.pot, p: C.potDark,
+      });
+    }
+    if (room.cat) sprite(c, SPRITES.cat, 248, 166, { O: C.outline, c: "#e39a4f", d: "#c27a32", K: C.outline, w: C.white });
     for (const name of Object.keys(AGENTS)) drawDesk(c, name);
   }
 
@@ -1364,6 +1449,22 @@
     drawPortrait,
     lookOptions: { styles: Object.keys(LOOK_STYLES), hair: HAIR_COLORS, skin: SKIN_TONES },
     defaultLooks: () => JSON.parse(JSON.stringify(DEFAULT_LOOKS)),
+    roomOptions: { walls: WALLS, floors: FLOORS, arts: ARTS, extras: ["plant", "rug", "cat"] },
+    defaultRoom: () => ({ ...DEFAULT_ROOM }),
+    setRoom(next) {
+      // Anything missing or unknown keeps the room as it was made.
+      const pick = { ...DEFAULT_ROOM, ...(next || {}) };
+      room = {
+        wall: pick.wall in WALLS ? pick.wall : DEFAULT_ROOM.wall,
+        floor: pick.floor in FLOORS ? pick.floor : DEFAULT_ROOM.floor,
+        art: ARTS.includes(pick.art) ? pick.art : DEFAULT_ROOM.art,
+        plant: pick.plant !== false,
+        rug: pick.rug === true,
+        cat: pick.cat === true,
+      };
+      drawStatic(background.getContext("2d"));
+      draw();
+    },
     setLooks(looks) {
       setLooks(looks);
       draw();

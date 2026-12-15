@@ -101,6 +101,9 @@
           </div>
         </div>
       </div>
+      <div class="room-tools">
+        <button type="button" class="link" id="btn-decorate" data-i18n="decorate">Decorate the office</button>
+      </div>
 
       <form class="panel ideas" id="ideas-form">
         <label for="topic-input" data-i18n="topic_label">TOPIC FOR IDEAS</label>
@@ -231,6 +234,20 @@
     <footer class="looks-foot">
       <button type="button" class="btn ghost" id="looks-shuffle">Shuffle</button>
       <button type="button" class="btn primary" id="looks-done">Done</button>
+    </footer>
+  </dialog>
+
+  <dialog class="looks room-dialog" id="room-dialog" aria-labelledby="room-title">
+    <header class="looks-head">
+      <div>
+        <h2 id="room-title">Decorate the office</h2>
+        <p id="room-intro"></p>
+      </div>
+      <button type="button" class="drawer-close" id="room-close">✕</button>
+    </header>
+    <div class="room-options" id="room-options"></div>
+    <footer class="looks-foot">
+      <button type="button" class="btn primary" id="room-done">Done</button>
     </footer>
   </dialog>
 

@@ -18,6 +18,15 @@ const STRINGS = {
       },
       skins: { light: "Light", fair: "Fair", medium: "Medium", tan: "Tan", deep: "Deep" },
     },
+    room: {
+      title: "Decorate the office",
+      intro: "Make the room yours. The agents don't mind.",
+      wall: "Walls", floor: "Floor", art: "Picture", extras: "Extras",
+      walls: { sky: "Sky", mint: "Mint", peach: "Peach", lavender: "Lavender", cream: "Cream", night: "Night" },
+      floors: { oak: "Oak", walnut: "Walnut", tiles: "Tiles", carpet: "Carpet" },
+      arts: { landscape: "Landscape", abstract: "Abstract", moon: "Moon" },
+      extra_names: { plant: "Plant", rug: "Rug", cat: "Office cat" },
+    },
     status: {
       idle: "resting", working: "working", reviewing: "reviewing", approved: "approved", rejected: "has notes",
       thinking: "thinking", ready: "ideas ready", sleeping: "sleeping",
@@ -62,6 +71,7 @@ const STRINGS = {
       checks_allow: "Run them",
       checks_refuse: "Don't run",
       change_look: "Change look",
+      decorate: "Decorate the office",
       preview_title: "PREVIEW",
       preview_open: "Open ↗",
       preview_refresh: "Look again",
@@ -179,6 +189,15 @@ const STRINGS = {
       },
       skins: { light: "Очень светлая", fair: "Светлая", medium: "Средняя", tan: "Смуглая", deep: "Тёмная" },
     },
+    room: {
+      title: "Обустрой офис",
+      intro: "Сделай комнату своей. Агенты не против.",
+      wall: "Стены", floor: "Пол", art: "Картина", extras: "Детали",
+      walls: { sky: "Небо", mint: "Мята", peach: "Персик", lavender: "Лаванда", cream: "Крем", night: "Ночь" },
+      floors: { oak: "Дуб", walnut: "Орех", tiles: "Плитка", carpet: "Ковролин" },
+      arts: { landscape: "Пейзаж", abstract: "Абстракция", moon: "Луна" },
+      extra_names: { plant: "Растение", rug: "Ковёр", cat: "Офисный кот" },
+    },
     // Present tense and impersonal forms, so no status guesses anyone's gender.
     status: {
       idle: "отдыхает", working: "работает", reviewing: "проверяет", approved: "одобрено", rejected: "есть замечания",
@@ -224,6 +243,7 @@ const STRINGS = {
       checks_allow: "Запускать",
       checks_refuse: "Не запускать",
       change_look: "Сменить облик",
+      decorate: "Обустроить офис",
       preview_title: "ПРЕВЬЮ",
       preview_open: "Открыть ↗",
       preview_refresh: "Посмотреть снова",
@@ -375,6 +395,7 @@ function applyLanguage(next) {
   if (drawerAgent) renderDrawerLog();
   renderAccountNote();
   if ($("looks-dialog").open) renderLooks();
+  if ($("room-dialog").open) renderRoom();
 }
 
 // A note at the top when the agents can't work: no Claude Code, or nobody signed in to it.
@@ -1156,16 +1177,89 @@ let savedLooks = null; // what is saved; null until the user has picked once
 let draftLooks = null; // what the dialog shows
 let looksFirstTime = false;
 
+let savedRoom = null; // the room as decorated; null until the user has decorated it once
+let draftRoom = null;
+let roomFirstTime = false;
+let roomAskNext = false; // first time: the room comes right after the team
+
 async function loadLooks() {
   try {
-    const response = await fetch("/api/looks");
-    if (!response.ok) return;
-    const data = await response.json();
-    savedLooks = data.looks;
+    const [looksResponse, roomResponse] = await Promise.all([fetch("/api/looks"), fetch("/api/room")]);
+    if (!looksResponse.ok || !roomResponse.ok) return;
+    const looks = await looksResponse.json();
+    const decorated = await roomResponse.json();
+    savedLooks = looks.looks;
+    savedRoom = decorated.room;
     window.OfficeScene?.setLooks(savedLooks);
-    if (data.first_time) openLooks(null, true);
+    window.OfficeScene?.setRoom(savedRoom);
+    if (looks.first_time) {
+      roomAskNext = decorated.first_time;
+      openLooks(null, true);
+    } else if (decorated.first_time) {
+      openRoom(true);
+    }
   } catch {
-    // The agents keep their own looks.
+    // The office keeps its own looks.
+  }
+}
+
+function openRoom(firstTime = false) {
+  const scene = window.OfficeScene;
+  if (!scene) return;
+  roomFirstTime = firstTime;
+  draftRoom = { ...scene.defaultRoom(), ...(savedRoom || {}) };
+  if (drawerAgent) closeDrawer();
+  renderRoom();
+  $("stage").scrollIntoView({ block: "nearest" });
+  $("room-dialog").showModal();
+}
+
+function renderRoom() {
+  const scene = window.OfficeScene;
+  const t = S().room;
+  const { walls, floors, arts, extras } = scene.roomOptions;
+  $("room-title").textContent = t.title;
+  $("room-intro").textContent = t.intro;
+  $("room-done").textContent = S().looks.done;
+  $("room-close").setAttribute("aria-label", S().looks.close);
+  scene.setRoom(draftRoom);
+  const one = (part) => [(value) => draftRoom[part] === value, (value) => {
+    draftRoom = { ...draftRoom, [part]: value };
+    scene.setRoom(draftRoom);
+  }];
+  $("room-options").replaceChildren(
+    choiceRow(t.wall, Object.entries(walls).map(([value, wall]) => [
+      value, t.walls[value], `linear-gradient(${wall.top} 0 55%, ${wall.wains2} 55% 100%)`,
+    ]), ...one("wall")),
+    choiceRow(t.floor, Object.entries(floors).map(([value, floor]) => [
+      value, t.floors[value], `linear-gradient(135deg, ${floor.light} 0 50%, ${floor.base} 50% 100%)`,
+    ]), ...one("floor")),
+    choiceRow(t.art, arts.map((value) => [value, t.arts[value], null]), ...one("art")),
+    choiceRow(t.extras, extras.map((value) => [value, t.extra_names[value], null]), (value) => draftRoom[value], (value) => {
+      draftRoom = { ...draftRoom, [value]: !draftRoom[value] };
+      scene.setRoom(draftRoom);
+    }),
+  );
+}
+
+async function saveRoom() {
+  try {
+    const res = await fetch("/api/room", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ room: draftRoom }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast(data.error || S().error_status(res.status));
+      return false;
+    }
+    savedRoom = data.room;
+    window.OfficeScene?.setRoom(savedRoom);
+    return true;
+  } catch {
+    toast(S().no_connection);
+    return false;
   }
 }
 
@@ -1217,8 +1311,9 @@ function renderLooks() {
   }));
 }
 
-// One part of a look: words for the hairstyles, swatches for the colors.
-function lookRow(agent, part, title, options) {
+// A row of choices: words, or swatches for options that have a color. `isOn` says which are pressed
+// (one for a pick, any for switches); `choose` applies a click.
+function choiceRow(title, options, isOn, choose) {
   const row = document.createElement("div");
   row.className = "look-row";
   row.setAttribute("role", "group");
@@ -1228,6 +1323,7 @@ function lookRow(agent, part, title, options) {
   label.textContent = title;
   const choices = document.createElement("div");
   choices.className = "look-choices";
+  const buttons = [];
   for (const [value, text, color] of options) {
     const button = document.createElement("button");
     button.type = "button";
@@ -1239,17 +1335,25 @@ function lookRow(agent, part, title, options) {
     } else {
       button.textContent = text;
     }
-    button.setAttribute("aria-pressed", String(draftLooks[agent][part] === value));
+    button.setAttribute("aria-pressed", String(isOn(value)));
     button.addEventListener("click", () => {
-      draftLooks[agent] = { ...draftLooks[agent], [part]: value };
-      for (const other of choices.children) other.setAttribute("aria-pressed", String(other === button));
-      window.OfficeScene.setLooks(draftLooks);
-      window.OfficeScene.drawPortrait($(`look-${agent}`).querySelector(".portrait"), agent);
+      choose(value);
+      for (const [other, otherValue] of buttons) other.setAttribute("aria-pressed", String(isOn(otherValue)));
     });
+    buttons.push([button, value]);
     choices.append(button);
   }
   row.append(label, choices);
   return row;
+}
+
+// One part of a look: words for the hairstyles, swatches for the colors.
+function lookRow(agent, part, title, options) {
+  return choiceRow(title, options, (value) => draftLooks[agent][part] === value, (value) => {
+    draftLooks[agent] = { ...draftLooks[agent], [part]: value };
+    window.OfficeScene.setLooks(draftLooks);
+    window.OfficeScene.drawPortrait($(`look-${agent}`).querySelector(".portrait"), agent);
+  });
 }
 
 async function saveLooks() {
@@ -1560,9 +1664,29 @@ $("looks-dialog").addEventListener("close", () => {
     // However the first time ends, what is shown is kept, so the question is not asked again.
     looksFirstTime = false;
     saveLooks();
+  } else {
+    window.OfficeScene?.setLooks(savedLooks); // closed without Done: back to what was saved
+  }
+  if (roomAskNext) {
+    roomAskNext = false;
+    openRoom(true);
+  }
+});
+$("btn-decorate").addEventListener("click", () => openRoom());
+$("room-close").addEventListener("click", () => $("room-dialog").close());
+$("room-done").addEventListener("click", async () => {
+  if (await saveRoom()) {
+    roomFirstTime = false;
+    $("room-dialog").close();
+  }
+});
+$("room-dialog").addEventListener("close", () => {
+  if (roomFirstTime) {
+    roomFirstTime = false;
+    saveRoom();
     return;
   }
-  window.OfficeScene?.setLooks(savedLooks); // closed without Done: back to what was saved
+  window.OfficeScene?.setRoom(savedRoom);
 });
 $("btn-projects").addEventListener("click", () => projectAction("/api/projects/close"));
 $("new-project-form").addEventListener("submit", (e) => {
