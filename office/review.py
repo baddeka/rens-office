@@ -1,0 +1,195 @@
+"""checkren's review: the project's checks, the look at the page, and the reviewer's verdict."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from pathlib import Path
+
+from reviewer import context
+from reviewer.claude_code import ClaudeCodeRun
+from reviewer.cli import load_config
+from reviewer.llm import BLOCKING, DEFAULT_EFFORT, Issue, Verdict, review
+from reviewer.processes import kill_tree
+
+from .i18n import t
+
+REVIEWER_PERSONA = (
+    "In this office you are checkren, the reviewer. The developers whose work you check are backren "
+    "(backend) and frontren (frontend); the ideas come from idearen."
+)
+
+REVIEWER_SKILLS_HINT = (
+    "Before writing the verdict, load the review skills that match the change with the Skill tool: "
+    "always edge-cases; test-review when tests were added or should have been; security-audit when "
+    "the code handles input, files, commands, network or secrets; frontend-review for user interface "
+    "code; design-review when the office gives you screenshots of the page; verify-fixes when notes "
+    "from a previous review are listed."
+)
+
+# Files whose change can change what the page looks like, so it is looked at again.
+PAGE_SUFFIXES = {
+    ".html", ".htm", ".css", ".scss", ".sass", ".less", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx",
+    ".vue", ".svelte", ".astro", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".json",
+}
+
+REVIEWER_LOOK_HINT = (
+    "The office opened the project's page in a browser. Screenshots of it as it is now: {shots}. Open "
+    "each with the Read tool and review how the page looks, with your design-review skill."
+)
+
+REVIEW_LANGUAGE = "Write the summary and every issue's title, explanation and suggestion in {language}."
+
+FAST_FAIL_OUTPUT_CHARS = 2500
+
+
+def fast_fail_verdict(failed: list[context.CheckResult], lang: str) -> Verdict:
+    """A verdict built from failing checks alone, without asking the reviewer model."""
+    issues = [
+        Issue(
+            severity="major",
+            file="",
+            line=0,
+            title=t(lang, "check_failed_title", command=check.command),
+            explanation=check.output.strip()[-FAST_FAIL_OUTPUT_CHARS:] or check.command,
+            # The office's own look at the page is not a command the developer can run by its name.
+            suggestion=t(lang, "fix_page" if check.command == t(lang, "page_check") else "make_check_pass"),
+        )
+        for check in failed
+    ]
+    return Verdict(
+        approved=False,
+        summary=t(lang, "fast_fail_summary", count=len(failed)),
+        issues=issues,
+        model="checks",
+        reasons=[f"check failed: {check.command}" for check in failed],
+    )
+
+
+class Reviewing:
+    """Running the checks and the reviewer on the change since the task began."""
+
+    def request_review(self, auto: bool = False) -> None:
+        with self._lock:
+            self._busy_check()
+            if self.baseline is None:
+                raise ValueError(self._t("no_task_yet"))
+            # On a re-review the reviewer checks that its earlier notes were fixed.
+            previous = self.verdict["issues"] if self.verdict and self.verdict.get("sent") else None
+            # Also when the verdict had no notes, only failing checks: the reply says what was done about them.
+            reply = self.desks[self.owner].reply if previous is not None else None
+            self.agents["reviewer"]["status"] = "reviewing"
+            self._phrase("reviewer", "looking_at_changes")
+        if auto:
+            self._log_entry("office", "auto", self._t("autopilot_review"))
+        else:
+            self._log_entry("user", "request", self._t("log_review_request"))
+        self._emit_state()
+        self._start(self._review, previous, reply)
+
+    def _track_review(self, run: ClaudeCodeRun) -> None:
+        with self._lock:
+            self._review_run = run
+            if self._closed:
+                run.stop()
+
+    def _track_check(self, proc) -> None:
+        with self._lock:
+            self._check_proc = proc
+            closed = self._closed
+        if closed:
+            kill_tree(proc, force=True)
+
+    def _review(self, previous: list[dict] | None = None, reply: str | None = None) -> None:
+        try:
+            ctx = context.collect_diff(self.workspace, base=self.baseline)
+            config = load_config(self.workspace)
+            checks = config.get("checks", [])
+            if checks and "Bash" not in self.developer_tools:
+                # The developers can still edit .ai-review.toml, so without Bash its commands must not run either.
+                self._log_entry("reviewer", "check", self._t("checks_skipped"))
+                checks = []
+            for command in checks:
+                self._announce("reviewer", "running", command=command[:60])
+                try:
+                    check = context.run_check(command, self.workspace, on_start=self._track_check)
+                finally:
+                    with self._lock:
+                        self._check_proc = None
+                ctx.checks.append(check)
+                self._log_entry("reviewer", "check", f"{'✓' if check.passed else '✗'} {command}")
+            seen = None
+            if config.get("page_check", True) and touches_page(ctx.diff):
+                self._announce("reviewer", "looking_at_page")
+                seen = self._look_at_page()
+            if seen is not None:
+                broken = seen.problems()
+                page = context.CheckResult(self._t("page_check"), 1 if broken else 0, "\n".join(broken))
+                ctx.checks.append(page)
+                self._log_entry("reviewer", "check", f"{'✓' if page.passed else '✗'} {page.command}")
+
+            failed = [c for c in ctx.checks if not c.passed]
+            if failed and config.get("fast_fail", True):
+                # Broken checks mean the code will change anyway, so a full model review would be wasted.
+                verdict = fast_fail_verdict(failed, self.lang)
+                phrase = ("fast_fail_bubble", {})
+            else:
+                self._announce("reviewer", "reading_changes")
+                language = REVIEW_LANGUAGE.format(language=self._t("language_name"))
+                hint = REVIEWER_SKILLS_HINT if self._plugin_dirs["reviewer"] else None
+                shots = [shot.relative_to(self.workspace).as_posix() for view in seen.views for shot in view.shots] if seen else []
+                pictures = REVIEWER_LOOK_HINT.format(shots=", ".join(shots)) if shots and hint else None
+                instructions = "\n\n".join(
+                    filter(None, [config.get("instructions"), REVIEWER_PERSONA, hint, pictures, language])
+                )
+                try:
+                    verdict = review(
+                        ctx,
+                        backend="claude-code",
+                        model=self._model("reviewer"),
+                        effort=self._effort("reviewer") or config.get("effort") or DEFAULT_EFFORT,
+                        instructions=instructions,
+                        cwd=self.workspace,
+                        on_event=lambda e: self._on_agent_event("reviewer", e),
+                        plugin_dirs=self._plugin_dirs["reviewer"],
+                        previous=previous,
+                        developer_reply=reply,
+                        on_run=self._track_review,
+                    )
+                finally:
+                    with self._lock:
+                        self._review_run = None
+                blocking = sum(1 for i in verdict.issues if i.severity in BLOCKING)
+                if verdict.approved:
+                    phrase = ("approved", {})
+                else:
+                    phrase = ("needs_fixes", {"count": blocking}) if blocking else ("checks_failed", {})
+        except Exception as e:
+            # A stuck "reviewing" would block the office, so every failure ends the review.
+            self._log_entry("reviewer", "error", str(e))
+            with self._lock:
+                self.agents["reviewer"]["skill"] = None
+            self._announce("reviewer", "review_failed", "idle")
+            self._halt_autopilot("error")
+            return
+
+        data = verdict_to_dict(verdict, ctx)
+        with self._lock:
+            self.verdict = data
+            self.cost_usd += verdict.cost_usd or 0
+            self.agents["reviewer"]["skill"] = None
+        self._log_entry("reviewer", "verdict", verdict.summary)
+        self._announce("reviewer", phrase[0], "approved" if verdict.approved else "rejected", **phrase[1])
+        self._autopilot_step()
+
+
+def touches_page(diff: str) -> bool:
+    """Whether a change includes files that can change what the page looks like."""
+    paths = (line[6:] for line in diff.splitlines() if line.startswith("+++ b/"))
+    return any(Path(path).suffix.lower() in PAGE_SUFFIXES for path in paths)
+
+
+def verdict_to_dict(verdict: Verdict, ctx: context.ReviewContext) -> dict:
+    data = asdict(verdict)
+    data["issues"] = [i.model_dump() for i in verdict.issues]
+    data["checks"] = [{"command": c.command, "passed": c.passed} for c in ctx.checks]
+    return data

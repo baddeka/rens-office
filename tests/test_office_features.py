@@ -364,7 +364,7 @@ def test_an_unexpected_error_does_not_leave_the_reviewer_busy(fake_claude, tmp_p
     def broken(*args, **kwargs):
         raise RuntimeError("surprise")
 
-    monkeypatch.setattr("office.agents.context.collect_diff", broken)
+    monkeypatch.setattr("reviewer.context.collect_diff", broken)
     office.request_review()
     office.wait_idle()
 

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from office import agents
 from office import server as office_server
+from office import uploads
 from office.agents import UPLOADS_DIR, Office, safe_file_name
 
 from .test_office import fake_claude, request, server  # noqa: F401 (fixtures)
@@ -44,7 +44,7 @@ def test_uploads_must_be_readable_and_not_too_big(tmp_path, monkeypatch):
     office = Office(tmp_path / "ws")
     with pytest.raises(ValueError):
         office.save_upload("x.txt", "not base64!")
-    monkeypatch.setattr(agents, "MAX_UPLOAD_BYTES", 3)
+    monkeypatch.setattr(uploads, "MAX_UPLOAD_BYTES", 3)
     with pytest.raises(ValueError):
         office.save_upload("x.txt", b64(b"four"))
 

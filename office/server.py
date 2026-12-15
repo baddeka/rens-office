@@ -21,9 +21,13 @@ from reviewer.context import ContextError
 from reviewer.llm import EFFORTS
 
 from . import account, eyes, preview, taste
-from .agents import DEVELOPER_TOOLS, PREVIEW_DIR, Busy, Office, load_setting
+from .agents import Office
+from .core import Busy
 from .i18n import LANGUAGES, t
+from .memory import PREVIEW_DIR
 from .projects import Projects, default_projects_dir
+from .settings import load_setting
+from .team import DEVELOPER_TOOLS
 
 STATIC_DIR = Path(__file__).parent / "static"
 STATIC_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2"}

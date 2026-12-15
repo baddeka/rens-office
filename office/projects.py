@@ -8,8 +8,11 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-from .agents import STATE_FILE, Busy, Office, safe_file_name, save_setting
+from .agents import Office
+from .core import Busy
 from .i18n import LANGUAGES, t
+from .memory import STATE_FILE, safe_file_name
+from .settings import save_setting
 
 # Statuses in which an agent is doing something a project switch would cut short.
 BUSY_STATUSES = {"working", "reviewing", "thinking"}

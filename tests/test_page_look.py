@@ -8,7 +8,7 @@ import urllib.request
 import pytest
 
 from office import eyes
-from office.agents import PREVIEW_DIR, STATE_FILE, Office, _touches_page
+from office.agents import PREVIEW_DIR, STATE_FILE, Office, touches_page
 from office.eyes import find_browser
 
 from .test_eyes import BROKEN, GOOD
@@ -136,9 +136,9 @@ def test_the_look_can_be_turned_off(fake_claude, tmp_path, monkeypatch, off):  #
 
 
 def test_a_change_without_page_files_is_not_looked_at():
-    assert not _touches_page("diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n+x = 1\n")
-    assert _touches_page("diff --git a/web/a.css b/web/a.css\n--- /dev/null\n+++ b/web/a.css\n+body{}\n")
-    assert not _touches_page("+++ b/notes.md\n+a line that mentions style.css\n")
+    assert not touches_page("diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n+x = 1\n")
+    assert touches_page("diff --git a/web/a.css b/web/a.css\n--- /dev/null\n+++ b/web/a.css\n+body{}\n")
+    assert not touches_page("+++ b/notes.md\n+a line that mentions style.css\n")
 
 
 def test_a_saved_preview_without_its_pictures_is_dropped(tmp_path):

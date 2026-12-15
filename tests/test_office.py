@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from office import server as office_server
-from office.agents import Busy, Office, _shorten, describe_tool, rework_prompt
+from office.agents import Busy, Office, describe_tool, rework_prompt, shorten
 from office.projects import Projects
 from office.server import allowed_hosts, make_handler, page_url
 from reviewer import claude_code, llm
@@ -427,9 +427,9 @@ def test_http_reports_action_errors(server):
 
 
 def test_shorten_handles_blank_and_long_text():
-    assert _shorten("") == _shorten("  \n") == ""
-    assert _shorten("first\nsecond") == "first"
-    assert _shorten("x" * 100, 10) == "x" * 9 + "…"
+    assert shorten("") == shorten("  \n") == ""
+    assert shorten("first\nsecond") == "first"
+    assert shorten("x" * 100, 10) == "x" * 9 + "…"
 
 
 def test_page_url_is_one_the_server_accepts():
