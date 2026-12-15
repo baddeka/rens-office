@@ -1,16 +1,16 @@
 #!/bin/sh
-# Rens Office on macOS and Linux: starts the newest version. Run ./rens-office.sh, or double-click
-# "Rens Office.command" on a Mac. Extra options go to the office, e.g. --port 8080.
+# Rens Office on macOS and Linux. Run ./rens-office.sh, or double-click "Rens Office.command" on a
+# Mac. Extra options go to the office, e.g. --port 8080.
 cd "$(dirname "$0")" || exit 1
 PATH="$HOME/.local/bin:$PATH"  # where uv and Claude Code install themselves
 
-if command -v git >/dev/null 2>&1; then
-  echo "Getting the newest version..."
-  git pull --ff-only || echo "Could not update (no internet, or local changes). Starting the version that is here."
-else
-  echo "Git was not found, so the office starts as it is, without updating."
-fi
+# A new release is installed only after you see what changed and say yes (scripts/update.sh).
+. ./scripts/update.sh
+rens_update "$@"
 
+# Older launchers ran git pull on themselves while running. These lines keep the length they
+# had, so after its last pull such a launcher reads on from here.
+#-------------
 # uv brings its own Python, so nothing else needs installing; without it, the system's Python 3.11+ does.
 if command -v uv >/dev/null 2>&1; then
   if [ ! -x .venv/bin/python ]; then

@@ -44,7 +44,8 @@ Python, and Claude Code), puts the office in a `rens-office` folder in your home
 the applications menu on Linux. Then it asks you to sign in to Claude once and opens the office. The
 scripts are short, so you can read them first: [install.sh](install.sh), [install.ps1](install.ps1).
 
-From then on, start it from the shortcut. Every start updates the office first.
+From then on, start it from the shortcut. When a new release is out, it shows what changed and asks
+before updating.
 
 **Your Claude account.** Everyone signs in with their own Claude account (Pro or Max; no API key),
 and the agents' work counts against that account's limits. Claude Code does the sign-in and keeps it on
@@ -148,6 +149,11 @@ text from the internet; with Autopilot on, a brief reaches a developer before yo
 
 The office listens only on `127.0.0.1` and refuses requests from other sites. It never pushes, and it
 commits every file git doesn't ignore, so keep secrets like `.env` in `.gitignore`.
+
+Updates come only as tagged releases, never straight from `main`, and only after you've seen what
+changed and said yes. `RENS_OFFICE_UPDATE=no` turns the check off, `=yes` skips the question. To
+install one exact release, put its tag in the installer's address instead of `HEAD`.
+
 
 ## Options
 

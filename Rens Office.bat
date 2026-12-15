@@ -1,21 +1,14 @@
 @echo off
-rem Rens Office on Windows: one click starts the newest version. Double-click this file, or the desktop shortcut
-rem that "Add desktop shortcut.bat" makes for it.
+rem Rens Office on Windows: double-click this file, or the shortcut install.ps1 makes for it.
 chcp 65001 >nul
 title Rens Office
 cd /d "%~dp0"
-rem uv and Claude Code install themselves here.
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"
-
-where git >nul 2>nul
-if errorlevel 1 (
-  echo Git was not found, so the office starts as it is, without updating.
-) else (
-  echo Getting the newest version...
-  git pull --ff-only
-  if errorlevel 1 echo Could not update ^(no internet, or local changes^). Starting the version that is here.
-)
-
+rem A new release only after you see what changed and say yes; then the new launcher starts.
+call "%~dp0scripts\update.cmd" & if defined RENS_OFFICE_RESTART "%~f0" %*
+rem Padded to the old top's length: old launchers read on here after their last git pull.
+rem-----------------------------------------------------------------------------
+rem-----------------------------------------------------------------------------
 rem uv brings its own Python, so nothing else needs installing; without it, the installed Python 3.11+ does.
 where uv >nul 2>nul
 if errorlevel 1 goto :system_python

@@ -48,9 +48,7 @@ function Install-RensOffice {
   }
 
   if (Test-Path (Join-Path $Dir '.git')) {
-    Step "Updating Rens Office in $Dir"
-    git -C $Dir pull --ff-only
-    if ($LASTEXITCODE -ne 0) { Write-Host 'Could not update; keeping the version that is there.' }
+    Step "Rens Office is already in $Dir; it asks before installing a new release when it starts"
   } elseif (Test-Path $Dir) {
     Write-Host "$Dir already exists and is not Rens Office. Move it away, or set RENS_OFFICE_DIR, and run this again."
     return
@@ -60,6 +58,12 @@ function Install-RensOffice {
     if ($LASTEXITCODE -ne 0) {
       Write-Host 'Could not download Rens Office. Check the internet connection and run this again.'
       return
+    }
+    # The newest release, not whatever is on main; with no release yet, main as it is.
+    $latest = git -C $Dir tag --list 'v[0-9]*' --sort=-version:refname | Select-Object -First 1
+    if ($latest) {
+      git -C $Dir -c advice.detachedHead=false checkout --quiet $latest
+      if ($LASTEXITCODE -eq 0) { Write-Host "Release $latest" }
     }
   }
 

@@ -35,14 +35,18 @@ if ! command -v claude >/dev/null 2>&1; then
 fi
 
 if [ -d "$DIR/.git" ]; then
-  step "Updating Rens Office in $DIR"
-  git -C "$DIR" pull --ff-only || echo "Could not update; keeping the version that is there."
+  step "Rens Office is already in $DIR; it asks before installing a new release when it starts"
 elif [ -e "$DIR" ]; then
   step "$DIR already exists and is not Rens Office. Move it away, or set RENS_OFFICE_DIR, and run this again."
   exit 1
 else
   step "Downloading Rens Office into $DIR"
   git clone --quiet "$REPO" "$DIR"
+  # The newest release, not whatever is on main; with no release yet, main as it is.
+  latest=$(git -C "$DIR" tag --list 'v[0-9]*' --sort=-version:refname | head -n 1)
+  if [ -n "$latest" ]; then
+    git -C "$DIR" -c advice.detachedHead=false checkout --quiet "$latest" && echo "Release $latest"
+  fi
 fi
 chmod +x "$DIR/rens-office.sh" "$DIR/Rens Office.command"
 
