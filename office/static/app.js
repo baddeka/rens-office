@@ -1178,6 +1178,9 @@ function connect() {
 
 // ---------- wiring ----------
 
+// Files attached to the next task or topic. Each is uploaded at once; the task names them.
+const attached = { task: [], topic: [], style: [] };
+
 $("task-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = $("task-input");
@@ -1260,8 +1263,6 @@ document.querySelectorAll(".dev-switch button").forEach((button) => {
 
 // ---------- files for the agents ----------
 
-// Files attached to the next task or topic. Each is uploaded at once; the task names them.
-const attached = { task: [], topic: [], style: [] };
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
 function renderFiles(kind) {

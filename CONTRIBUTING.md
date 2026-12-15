@@ -26,6 +26,7 @@ and are skipped otherwise.
 
 ## A few habits
 
-- Keep the page dependency-free: plain HTML, CSS and JavaScript.
+- Keep the page dependency-free: plain HTML, CSS and JavaScript. `npm ci && npm run lint` checks it
+  with ESLint, as CI does; that is the only use of Node in the repository.
 - Every text the page or an agent shows exists in English and Russian (`office/i18n.py`, `office/static/app.js`).
 - A change in behaviour comes with a test.

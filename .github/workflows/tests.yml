@@ -29,4 +29,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: shellcheck -s sh install.sh rens-office.sh "Rens Office.command"
+      - run: shellcheck -s sh install.sh rens-office.sh "Rens Office.command" scripts/update.sh
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # The versions are pinned in package-lock.json; this only lints office/static.
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint

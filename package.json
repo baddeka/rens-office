@@ -1,0 +1,13 @@
+{
+  "name": "rens-office-page-checks",
+  "private": true,
+  "description": "Only for checking the office's page (office/static) locally and in CI: npm ci, then npm run lint.",
+  "scripts": {
+    "lint": "eslint office/static"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "eslint": "9.39.5",
+    "globals": "17.14.0"
+  }
+}
