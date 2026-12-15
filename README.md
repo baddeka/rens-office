@@ -180,7 +180,8 @@ ai-review --base main --check "pytest -q"
 
 It prints a verdict and exits non-zero on CHANGES REQUESTED. The verdict comes from the code, not the
 model: a failing check or any `critical` or `major` note blocks approval. `ai-review --help` lists the
-rest, including `--backend api` for running it with an `ANTHROPIC_API_KEY` instead of a subscription.
+rest, including `--backend api` for running it with an `ANTHROPIC_API_KEY` instead of a subscription
+(install that one with `pip install "rens-office[api]"`).
 
 ## Contributing
 

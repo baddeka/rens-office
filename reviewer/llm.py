@@ -5,13 +5,15 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
-import anthropic
 from pydantic import BaseModel, Field, ValidationError
 
 from .claude_code import ClaudeCodeError, ClaudeCodeRun
 from .context import ReviewContext
+
+if TYPE_CHECKING:
+    import anthropic  # only the API backend needs it: pip install "rens-office[api]"
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_EFFORT = "high"
@@ -220,6 +222,13 @@ def review(
 def _review_with_api(
     prompt: str, client: anthropic.Anthropic | None, model: str, effort: str
 ) -> tuple[ReviewOutput, str]:
+    try:
+        import anthropic
+    except ImportError:
+        raise ReviewError(
+            'the api backend needs the anthropic package: pip install "rens-office[api]", '
+            "or use --backend claude-code"
+        ) from None
     client = client or anthropic.Anthropic()
     try:
         with client.beta.messages.stream(

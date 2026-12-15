@@ -14,14 +14,16 @@ classifiers = [
     "Environment :: Web Environment",
     "Topic :: Software Development",
 ]
-dependencies = ["anthropic>=2.4", "pydantic>=2"]
+dependencies = ["pydantic>=2"]
 
 [project.urls]
 Homepage = "https://github.com/baddeka/rens-office"
 Issues = "https://github.com/baddeka/rens-office/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+# ai-review --backend api calls the Claude API directly; the office itself only needs Claude Code.
+api = ["anthropic>=2.4"]
+dev = ["pytest>=8", "anthropic>=2.4"]
 
 [project.scripts]
 rens-office = "office.server:main"

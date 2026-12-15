@@ -182,7 +182,8 @@ ai-review --base main --check "pytest -q"
 
 Он печатает вердикт и при CHANGES REQUESTED завершается с ненулевым кодом. Вердикт выносит код, а не
 модель: упавшая проверка или любое замечание `critical` или `major` не дают одобрить. Остальное — в
-`ai-review --help`, в том числе `--backend api`, чтобы работать с `ANTHROPIC_API_KEY` вместо подписки.
+`ai-review --help`, в том числе `--backend api`, чтобы работать с `ANTHROPIC_API_KEY` вместо подписки
+(для него нужен `pip install "rens-office[api]"`).
 
 ## Как помочь
 

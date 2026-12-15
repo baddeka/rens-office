@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -169,3 +172,17 @@ def test_developer_reply_is_fenced_and_kept_without_notes():
 
     assert "# The developer's reply" in prompt
     assert f"````\n{reply}\n````" in prompt
+
+
+def test_the_api_backend_says_how_to_get_the_sdk(monkeypatch):
+    monkeypatch.setitem(sys.modules, "anthropic", None)  # as if it were not installed
+
+    with pytest.raises(ReviewError, match=r'pip install "rens-office\[api\]"'):
+        llm.review(make_ctx())
+
+
+def test_the_office_runs_without_the_sdk():
+    # Only ai-review --backend api needs anthropic: the office and Claude Code reviews must not import it.
+    code = "import sys; sys.modules['anthropic'] = None; import office.server, office.agents, reviewer.cli"
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=Path(__file__).parent.parent)
+    assert done.returncode == 0, done.stderr
