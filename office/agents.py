@@ -6,6 +6,7 @@
 - memory.py: what a project remembers between starts, in its .rens-office/ folder
 - repo.py: the project's git repository
 - build.py: tasks, fixes after a review, and accepting the work
+- changes.py: what the agents changed since the task began: showing it, throwing it away, bringing it back
 - review.py: the checks, the look at the page, and checkren's verdict
 - checks.py: which of the project's checks may run: those the office's agents didn't write wait for an OK
 - ideas.py / styles.py: idearen's ideas and frontren's style directions
@@ -18,6 +19,7 @@ from __future__ import annotations
 
 from .autopilot import Autopilot
 from .build import Building, rework_prompt
+from .changes import Changes
 from .checks import Checks
 from .core import Busy, Desk, OfficeCore, file_names, shorten
 from .ideas import Ideas
@@ -32,7 +34,7 @@ from .team import DEVELOPER_TOOLS, DEVELOPERS, NAMES, ROLES, SKILLS_DIR, describ
 from .uploads import Uploads
 
 
-class Office(Building, Reviewing, Checks, Ideas, Styles, Autopilot, Looking, Limits, Uploads, Memory, Repo, OfficeCore):
+class Office(Building, Changes, Reviewing, Checks, Ideas, Styles, Autopilot, Looking, Limits, Uploads, Memory, Repo, OfficeCore):
     """One project's office. Its parts share the state OfficeCore sets up; see the module notes above."""
 
 

@@ -56,6 +56,9 @@ class Building:
             if self.baseline is None:
                 # Everything after this commit is the developers' change, which is what gets reviewed.
                 self.baseline = self._commit("office: before task")
+            if self.task is None:  # a task on top of unaccepted work is part of the same change
+                self._mark_start()
+                self.thrown = None
             self.task = text
             self.task_title = (title or text.splitlines()[0])[:60]
             self.verdict = None
@@ -108,6 +111,7 @@ class Building:
             # Accepted work is done; the next task, or the next idea, starts from this commit.
             self.task = None
             self.task_title = None
+            self.start = None
             self.verdict = None
             for desk in self.desks.values():
                 desk.reply = None  # their reports are about work that is now done
@@ -141,6 +145,9 @@ class Building:
             self.desks[other].reply = None
         if desk.session_id is None:
             prompt = self._project_context(with_task) + prompt
+        elif desk.note:
+            prompt = f"{desk.note}\n\n{prompt}"
+        desk.note = None
         self._note_checks_before_run()
         desk.run = ClaudeCodeRun(
             # The language goes in every message: a resumed session keeps its original system prompt.

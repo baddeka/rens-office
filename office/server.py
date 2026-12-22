@@ -148,6 +148,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 return self._json(HTTPStatus.OK, projects.looks())
             if path == "/api/room":
                 return self._json(HTTPStatus.OK, projects.room())
+            if path == "/api/changes":
+                return self._changes()
             if path.startswith("/preview/"):
                 # A screenshot from the office's last look at the open project's page.
                 office = projects.office
@@ -162,6 +164,17 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             if not re.fullmatch(r"\w[\w-]*\.\w+", name) or file.suffix not in STATIC_TYPES or not file.is_file():
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             self._send(HTTPStatus.OK, file.read_bytes(), STATIC_TYPES[file.suffix])
+
+        def _changes(self) -> None:
+            """What the agents changed since the task began, for the page to show."""
+            office = projects.office
+            try:
+                if office is None:
+                    raise ValueError(t(projects.lang, "no_project"))
+                found = office.changes()
+            except (ValueError, ContextError) as e:
+                return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
+            return self._json(HTTPStatus.OK, found)
 
         def do_POST(self):
             if not self._host_allowed():
@@ -208,6 +221,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 "/api/review": lambda: office().request_review(),
                 "/api/rework": lambda: office().send_rework(),
                 "/api/accept": lambda: office().accept(),
+                "/api/throw-away": lambda: office().throw_away(),
+                "/api/bring-back": lambda: office().bring_back(),
                 "/api/stop": lambda: office().stop(str(body.get("agent", ""))),
                 "/api/ideas": lambda: office().generate_ideas(str(body.get("topic", "")), files=body.get("files")),
                 "/api/handoff": lambda: office().hand_off(body.get("index"), body.get("developer") or None),

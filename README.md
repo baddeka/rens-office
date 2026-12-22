@@ -75,7 +75,9 @@ Nice to have, not required:
    office opens it in a browser and shows you desktop and phone screenshots.
 4. **Call checkren.** It reads the whole change, runs your checks, looks at the screenshots and gives
    a verdict. Notes go back to whoever built it, who still remembers the task.
-5. **Accept.** The work is committed to git, and the next task starts from there.
+5. **Accept, or throw it away.** "What changed" lists every file and line. Accept, and the work is
+   committed to git and the next task starts from there. Throw it away, and the files go back to how
+   they were before the task; you can bring the work back until you give the next one.
 
 Turn on **Autopilot** and steps 2 to 4 run by themselves, up to a number of rounds you choose.
 Accepting always stays with you.
@@ -152,7 +154,9 @@ yourself. `--no-bash` turns that off. idearen and frontren read web pages, so tr
 text from the internet; with Autopilot on, a brief reaches a developer before you've read it.
 
 The office listens only on `127.0.0.1` and refuses requests from other sites. It never pushes, and it
-commits every file git doesn't ignore, so keep secrets like `.env` in `.gitignore`.
+commits every file git doesn't ignore, so keep secrets like `.env` in `.gitignore`. Work you throw
+away stays in that project's git under `refs/rens-office/`, off your branches, where a normal
+`git push` doesn't send it.
 
 Updates come only as tagged releases, never straight from `main`, and only after you've seen what
 changed and said yes. `RENS_OFFICE_UPDATE=no` turns the check off, `=yes` skips the question. To

@@ -41,11 +41,13 @@ class Busy(Exception):
 
 
 class Desk:
-    """A developer's own state: the run in progress, its Claude Code conversation, and its last reply."""
+    """A developer's own state: the run in progress, its Claude Code conversation, its last reply,
+    and what its next message has to tell it first."""
 
     run: ClaudeCodeRun | None = None
     session_id: str | None = None
     reply: str | None = None
+    note: str | None = None
 
 
 class OfficeCore:
@@ -116,6 +118,9 @@ class OfficeCore:
         # Who has the current task: its review notes go back to the same developer.
         self.owner = "backend"
         self.baseline: str | None = None
+        # The project's files as the task began, and the work last thrown away (see changes.py).
+        self.start: str | None = None
+        self.thrown: dict | None = None
         self.task: str | None = None
         self.task_title: str | None = None
         self.verdict: dict | None = None
@@ -151,6 +156,7 @@ class OfficeCore:
                 "agents": {k: dict(v) for k, v in self.agents.items()},
                 "task": self.task,
                 "owner": self.owner,
+                "thrown": {"title": self.thrown["title"], "time": self.thrown["time"]} if self.thrown else None,
                 # A copy: the event is sent later, and by then send_rework may have changed the verdict.
                 "verdict": dict(self.verdict) if self.verdict else None,
                 "project": {"name": self.workspace.name, "path": str(self.workspace)},

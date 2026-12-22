@@ -43,6 +43,8 @@ class Memory:
         return {
             "version": 1,
             "baseline": self.baseline,
+            "start": self.start,
+            "thrown": self.thrown,
             "task": self.task,
             "task_title": self.task_title,
             "verdict": self.verdict,
@@ -91,6 +93,8 @@ class Memory:
                 self.verdict = _verdict(saved.get("verdict"))
                 self.owner = saved.get("owner") if saved.get("owner") in DEVELOPERS else "backend"
                 self.desks[self.owner].reply = _text(saved.get("reply") or saved.get("worker_reply"))
+                self.start = self._commit_or_none(saved.get("start")) if self.task else None
+                self.thrown = self._thrown(saved.get("thrown")) if not self.task else None
             self.topic = _text(saved.get("topic"))
             self.ideas = _ideas(saved.get("ideas")) if self.topic else None
             self.styles = _styles(saved.get("styles"))
@@ -117,6 +121,26 @@ class Memory:
         except context.ContextError:
             return None  # the history was rewritten since; the next task starts a new baseline
         return sha
+
+    def _thrown(self, value) -> dict | None:
+        """The work last thrown away, if git still has it to bring back."""
+        ok = (
+            isinstance(value, dict)
+            and all(isinstance(value.get(k), str) for k in ("title", "task", "ref", "tree"))
+            and value.get("owner") in DEVELOPERS
+            and isinstance(value.get("time"), (int, float))
+            and isinstance(value.get("aside"), list)
+            and all(_inside(path) for path in value["aside"])
+            and self._commit_or_none(value.get("commit")) is not None
+        )
+        if not ok:
+            return None
+        return {
+            **value,
+            "verdict": _verdict(value.get("verdict")),
+            "reply": _text(value.get("reply")),
+            "start": self._commit_or_none(value.get("start")),
+        }
 
     def _summary(self) -> str:
         """Where the project stands, for the person who opens the folder."""
@@ -205,6 +229,11 @@ def _read_log(path: Path) -> list[dict]:
         except OSError:
             pass  # it is read the same way next time
     return entries
+
+
+def _inside(path) -> bool:
+    """Whether `path` is a relative path that stays inside the folder it is taken from."""
+    return isinstance(path, str) and bool(path) and not Path(path).is_absolute() and ".." not in Path(path).parts
 
 
 def _text(value) -> str | None:

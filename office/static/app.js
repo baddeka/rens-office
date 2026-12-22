@@ -63,6 +63,11 @@ const STRINGS = {
       btn_review: "Call checkren",
       btn_rework: "Send back",
       btn_accept: "Accept",
+      btn_changes: "What changed",
+      btn_throw: "Throw away",
+      btn_keep: "Keep it",
+      btn_bring_back: "Bring it back",
+      changes_title: "What changed",
       btn_stop: "Stop",
       autopilot_label: "AUTOPILOT",
       rounds_label: "Max rounds",
@@ -105,7 +110,19 @@ const STRINGS = {
     hint_rework: "There are review notes: send the work back or adjust the task.",
     hint_approved_notes: "Approved with minor notes. Accept it or send it back.",
     hint_approved: "Approved. Press “Accept” to commit the work to git.",
-    hint_started: "The work is ready. Call checkren, give a new task, or accept it as is.",
+    hint_started: "The work is ready. See what changed, call checkren, or accept it as is.",
+    thrown: (title) => `“${title}” was thrown away, and the files are as they were before it.`,
+    changes: {
+      loading: "Looking at the files…",
+      none: "No file has changed since the task began.",
+      summary: (n, added, removed) => `${n} ${n === 1 ? "file" : "files"} since the task began: ${added} lines added, ${removed} removed`,
+      status: { added: "new", deleted: "deleted", changed: "changed", renamed: "renamed" },
+      from: (path) => `was ${path}`,
+      binary: "Not a text file, so there are no lines to show.",
+      same: "No line changed.",
+      more: (n) => `${n} more ${n === 1 ? "line" : "lines"} not shown`,
+      sure: "Put every file back to how it was before the task? You can bring the work back until you give the next one.",
+    },
     pilot: {
       off: "Work → review → fixes on its own, until approved or the round limit",
       running: (r, max) => (r ? `Round ${r} of ${max}` : "Running"),
@@ -235,6 +252,11 @@ const STRINGS = {
       btn_review: "Позвать checkren",
       btn_rework: "На доработку",
       btn_accept: "Принять",
+      btn_changes: "Что изменилось",
+      btn_throw: "Выбросить",
+      btn_keep: "Оставить",
+      btn_bring_back: "Вернуть",
+      changes_title: "Что изменилось",
       btn_stop: "Стоп",
       autopilot_label: "АВТОПИЛОТ",
       rounds_label: "Раундов, не больше",
@@ -277,7 +299,19 @@ const STRINGS = {
     hint_rework: "Есть замечания: отправь на доработку или поправь задачу.",
     hint_approved_notes: "Работа одобрена, но есть мелкие замечания. Можно принять или отправить на доработку.",
     hint_approved: "Работа одобрена. Нажми «Принять», чтобы зафиксировать её в git.",
-    hint_started: "Работа готова. Позови checkren, дай новую задачу или прими как есть.",
+    hint_started: "Работа готова. Посмотри, что изменилось, позови checkren или прими как есть.",
+    thrown: (title) => `«${title}» — работа выброшена, файлы снова такие, как до неё.`,
+    changes: {
+      loading: "Смотрю файлы…",
+      none: "С начала задачи ни один файл не изменился.",
+      summary: (n, added, removed) => `${n} ${plural(n, "файл", "файла", "файлов")} с начала задачи: строк добавлено ${added}, убрано ${removed}`,
+      status: { added: "новый", deleted: "удалён", changed: "изменён", renamed: "переименован" },
+      from: (path) => `был ${path}`,
+      binary: "Это не текстовый файл, строк в нём нет.",
+      same: "Ни одна строка не изменилась.",
+      more: (n) => `Ещё ${n} ${plural(n, "строка", "строки", "строк")} не ${plural(n, "показана", "показаны", "показано")}`,
+      sure: "Вернуть все файлы к тому, какими они были до задачи? Работу можно будет вернуть, пока не дашь следующую.",
+    },
     pilot: {
       off: "Работа → ревью → доработка сами, пока не одобрят или не кончатся раунды",
       running: (r, max) => (r ? `Раунд ${r} из ${max}` : "Работает"),
@@ -396,6 +430,7 @@ function applyLanguage(next) {
   renderAccountNote();
   if ($("looks-dialog").open) renderLooks();
   if ($("room-dialog").open) renderRoom();
+  if ($("changes-dialog").open) renderChanges();
 }
 
 // A note at the top when the agents can't work: no Claude Code, or nobody signed in to it.
@@ -502,6 +537,7 @@ function render(s) {
   $("btn-review").disabled = busy || !started;
   $("btn-rework").disabled = busy || looking(ownerOf(s)) || !(needsRework || hasIssues);
   $("btn-accept").disabled = busy || !started;
+  $("btn-changes").disabled = !started;
   $("btn-stop").disabled = !working;
 
   let hint = "";
@@ -513,6 +549,12 @@ function render(s) {
   else if (s.verdict?.approved) hint = t.hint_approved;
   else if (started) hint = t.hint_started;
   $("hint").textContent = hint;
+  $("hint").hidden = !hint && Boolean(s.thrown);
+
+  $("thrown").hidden = !s.thrown || started;
+  if (s.thrown) $("thrown-text").textContent = t.thrown(s.thrown.title);
+  $("btn-bring-back").disabled = busy;
+  stepChanges(busy, started);
 
   renderAutopilot(s.autopilot);
   renderIdeas(s, busy);
@@ -639,6 +681,129 @@ function renderIdeas(s, busy) {
     const idea = s.ideas[Number(button.dataset.index)];
     button.disabled = busy || idea.handed || s.agents[button.dataset.developer]?.status === "thinking";
   });
+}
+
+// ---------- what the agents changed ----------
+
+let changes = null; // the files as the server last listed them; null while they load
+let changesBusy = false;
+
+async function openChanges() {
+  askToThrow(false);
+  $("changes-dialog").showModal();
+  await loadChanges();
+}
+
+async function loadChanges() {
+  changes = null;
+  renderChanges();
+  try {
+    const res = await fetch("/api/changes");
+    const data = await res.json();
+    if (res.ok) changes = data.files;
+    else $("changes-summary").textContent = data.error || S().error_status(res.status);
+  } catch {
+    $("changes-summary").textContent = S().no_connection;
+  }
+  if (changes) renderChanges();
+}
+
+// The open window keeps up with the office: read again when an agent finishes, closed once the
+// work is accepted or thrown away.
+function stepChanges(busy, started) {
+  const dialog = $("changes-dialog");
+  const finished = changesBusy && !busy;
+  changesBusy = busy;
+  for (const id of ["changes-accept", "changes-throw", "changes-throw-yes"]) $(id).disabled = busy || !started;
+  if (!dialog.open) return;
+  if (!started) dialog.close();
+  else if (finished) loadChanges();
+}
+
+function askToThrow(asking) {
+  $("changes-foot").hidden = asking;
+  $("changes-sure").hidden = !asking;
+  $("changes-question").textContent = S().changes.sure;
+  if (asking) $("changes-keep").focus();
+}
+
+const OPEN_CHANGES_LINES = 120; // a change this small is shown whole at once
+
+function renderChanges() {
+  const t = S().changes;
+  const total = (key) => changes.reduce((sum, file) => sum + file[key], 0);
+  $("changes-question").textContent = t.sure;
+  $("changes-summary").textContent = !changes ? t.loading
+    : changes.length ? t.summary(changes.length, total("added"), total("removed")) : t.none;
+  const small = changes && changes.reduce((sum, file) => sum + file.lines.length, 0) <= OPEN_CHANGES_LINES;
+  $("changes-files").replaceChildren(...(changes || []).map((file) => changedFile(file, small || changes.length === 1)));
+}
+
+function changedFile(file, open) {
+  const t = S().changes;
+  const details = document.createElement("details");
+  details.className = "change";
+  details.dataset.status = file.status;
+  const head = document.createElement("summary");
+  const part = (className, text) => {
+    const span = document.createElement("span");
+    span.className = className;
+    span.textContent = text;
+    return span;
+  };
+  head.append(part("change-status", t.status[file.status]), part("change-path", file.path));
+  if (file.from) head.append(part("change-from", t.from(file.from)));
+  if (file.added) head.append(part("change-added", `+${file.added}`));
+  if (file.removed) head.append(part("change-removed", `−${file.removed}`));
+  details.append(head);
+  // The lines are built when the file is opened, so a long list of files opens at once.
+  details.addEventListener("toggle", () => {
+    if (details.open && !details.querySelector(".change-body")) details.append(changeBody(file));
+  });
+  details.open = open;
+  return details;
+}
+
+function changeBody(file) {
+  const t = S().changes;
+  const body = document.createElement("div");
+  body.className = "change-body";
+  if (!file.lines.length) {
+    body.classList.add("change-note");
+    body.textContent = file.binary ? t.binary : file.more ? t.more(file.more) : t.same;
+    return body;
+  }
+  // A keyboard can scroll to the end of a long line. Text nodes only: the code is never markup.
+  body.tabIndex = 0;
+  const rows = document.createElement("div");
+  rows.className = "change-rows";
+  // The mark between two parts of a file says nothing at its very top.
+  const [first] = file.lines;
+  const lines = first[0] === "@" && first[2] <= 1 ? file.lines.slice(1) : file.lines;
+  rows.append(...lines.map(([sign, before, after, text]) => {
+    const row = document.createElement("div");
+    row.className = "change-line";
+    if (sign !== " ") row.dataset.sign = sign;
+    const number = document.createElement("span");
+    number.className = "change-number";
+    number.textContent = sign === "@" ? "" : String(after ?? before);
+    const mark = document.createElement("span");
+    mark.className = "change-mark";
+    mark.textContent = sign === "@" ? "⋯" : sign === "-" ? "−" : sign;
+    const code = document.createElement("span");
+    code.className = "change-code";
+    code.textContent = text;
+    row.append(number, mark, code);
+    return row;
+  }));
+  body.append(rows);
+  if (file.more) {
+    const more = document.createElement("p");
+    more.className = "change-note";
+    more.textContent = t.more(file.more);
+    body.append(more);
+  }
+  return body;
 }
 
 // ---------- the page as the office saw it ----------
@@ -1390,6 +1555,8 @@ function shuffleLooks() {
 
 function toast(message) {
   const el = $("toast");
+  // An open window covers the page, and the toast with it, so the toast goes into the window.
+  (document.querySelector("dialog[open]") || document.body).append(el);
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toast.timer);
@@ -1465,6 +1632,13 @@ $("task-input").addEventListener("keydown", (e) => {
 $("btn-review").addEventListener("click", () => post("/api/review"));
 $("btn-rework").addEventListener("click", () => post("/api/rework"));
 $("btn-accept").addEventListener("click", () => post("/api/accept"));
+$("btn-changes").addEventListener("click", openChanges);
+$("changes-close").addEventListener("click", () => $("changes-dialog").close());
+$("changes-accept").addEventListener("click", () => post("/api/accept"));
+$("changes-throw").addEventListener("click", () => askToThrow(true));
+$("changes-keep").addEventListener("click", () => askToThrow(false));
+$("changes-throw-yes").addEventListener("click", () => post("/api/throw-away"));
+$("btn-bring-back").addEventListener("click", () => post("/api/bring-back"));
 $("btn-stop").addEventListener("click", () => {
   const working = DEVELOPERS.find((dev) => state?.agents[dev]?.status === "working");
   if (working) post("/api/stop", { agent: working });

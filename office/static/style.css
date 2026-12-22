@@ -349,8 +349,12 @@ textarea:focus-visible, .btn:focus-visible { outline: 3px solid var(--focus); ou
 .btn.ok { --face: var(--ok); --edge: var(--ok-dark); color: #fff; }
 .btn.warn { --face: var(--warn); --edge: var(--warn-dark); color: #fff; }
 .btn.ghost { --face: var(--panel); }
+.btn.danger { --face: #c23a3a; --edge: #a32f2f; color: #fff; }
 
 .hint { margin: 12px 0 0; min-height: 1.4em; color: var(--muted); font-size: 19px; }
+.thrown { margin: 4px 0 0; font-size: 19px; }
+.thrown .link { min-height: 32px; margin-left: 6px; text-decoration: underline; }
+.thrown .link:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ---------- verdict ---------- */
 
@@ -522,6 +526,38 @@ code {
 @media (min-width: 1180px) {
   .room-dialog { margin: 96px 24px auto auto; max-height: calc(100vh - 120px); }
 }
+
+/* ---------- what the agents changed ---------- */
+
+.changes-dialog { width: min(1100px, calc(100vw - 32px)); }
+.changes-dialog[open] { display: flex; flex-direction: column; }
+.changes-files { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; }
+.changes-foot { position: static; flex-wrap: wrap; align-items: center; }
+#changes-throw { margin-right: auto; }
+.changes-foot p { flex: 1 1 260px; margin: 0; font-size: 19px; }
+.change { border: 2px solid var(--ink); background: var(--panel-2); }
+.change + .change { margin-top: 10px; }
+.change summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 44px; padding: 6px 10px; cursor: pointer; }
+.change summary:focus-visible, .change-body:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.change summary::before { content: "▸"; flex: none; width: 1ch; }
+.change[open] summary::before { content: "▾"; }
+.change-status { flex: none; padding: 3px 7px; font: 13px/1.2 var(--pixel-font); letter-spacing: 0.04em; color: #fff; background: #6b6078; }
+.change[data-status="added"] .change-status { background: var(--ok-dark); }
+.change[data-status="deleted"] .change-status { background: #a32f2f; }
+.change-path { min-width: 0; font: 19px/1.2 var(--mono-font); overflow-wrap: anywhere; }
+.change-from { color: var(--muted); overflow-wrap: anywhere; }
+.change-added, .change-removed { font: 19px/1.2 var(--mono-font); }
+.change-path + .change-added, .change-path + .change-removed, .change-from + .change-added, .change-from + .change-removed { margin-left: auto; }
+.change-body { overflow-x: auto; border-top: 2px solid var(--ink); background: var(--panel); }
+.change-rows { width: max-content; min-width: 100%; padding: 4px 0; font: 18px/1.25 var(--mono-font); }
+.change-line { display: flex; min-height: 1.25em; }
+.change-number { flex: none; width: 6ch; padding-right: 1ch; text-align: right; color: var(--muted); user-select: none; }
+.change-mark { flex: none; width: 2ch; text-align: center; user-select: none; }
+.change-code { padding-right: 16px; white-space: pre; tab-size: 4; }
+.change-line[data-sign="+"] { background: color-mix(in srgb, var(--ok) 22%, transparent); }
+.change-line[data-sign="-"] { background: color-mix(in srgb, var(--bad) 20%, transparent); }
+.change-line[data-sign="@"] { color: var(--muted); background: var(--panel-2); }
+.change-note { margin: 0; padding: 10px 14px; color: var(--muted); }
 
 .project-checks { border-color: var(--warn); }
 .project-checks p { margin: 8px 0; }

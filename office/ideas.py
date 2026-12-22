@@ -62,6 +62,7 @@ class Ideas:
             text = task_from_idea(idea, self.topic or "", self._t("idea_intro"), self._t("idea_guard"))
             self.start_task(text, developer, title=idea["title"], from_idea=True)
             idea["handed"] = True
+            idea["start"] = self.start  # so throwing the work away frees the idea again
             idea["developer"] = developer
             self._phrase("ideator", "handed_off", name=NAMES[developer], title=shorten(idea["title"], 40))
         self._emit_state()

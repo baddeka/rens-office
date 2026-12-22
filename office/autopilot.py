@@ -82,7 +82,10 @@ class Autopilot:
                 or self._building() or self._closed
             ):
                 return
-            best = next((n for n, i in enumerate(self.ideas) if i["recommended"] and not i["handed"]), None)
+            # An idea with a `start` was built and thrown away: only the user gives it out again.
+            best = next(
+                (n for n, i in enumerate(self.ideas) if i["recommended"] and not i["handed"] and "start" not in i), None
+            )
             if best is None or self.agents[self.ideas[best]["developer"]]["status"] == "thinking":
                 return  # a developer looking for a style takes the idea when its search ends
         self._log_entry("office", "auto", self._t("autopilot_idea"))

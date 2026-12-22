@@ -56,13 +56,20 @@ class ReviewContext:
     checks: list[CheckResult] = field(default_factory=list)
 
 
-def run_git(repo: Path, *args: str) -> str:
+def run_git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    """Runs git in `repo` and returns what it printed; `env` adds to the environment it runs in."""
     if not repo.is_dir():
         raise ContextError(f"not a folder: {repo}")
     try:
         # Git prints file contents as they are, in any encoding, so undecodable bytes are replaced.
         proc = subprocess.run(
-            ["git", *args], cwd=repo, capture_output=True, encoding="utf-8", errors="replace", check=False
+            ["git", *args],
+            cwd=repo,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            env={**os.environ, **env} if env else None,
         )
     except FileNotFoundError as e:
         raise ContextError("git is not installed") from e

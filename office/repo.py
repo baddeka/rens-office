@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from reviewer import context
@@ -23,8 +25,8 @@ OFFICE_GIT_IDENTITY = ["-c", "user.name=Rens Office", "-c", "user.email=office@l
 class Repo:
     """The project's repository, and the `shot` tool the agents run in it."""
 
-    def _git(self, *args: str) -> str:
-        return context.run_git(self.workspace, *args).strip()
+    def _git(self, *args: str, env: dict[str, str] | None = None) -> str:
+        return context.run_git(self.workspace, *args, env=env).strip()
 
     def _ensure_repo(self) -> None:
         self.workspace.mkdir(parents=True, exist_ok=True)
@@ -55,6 +57,28 @@ class Repo:
         self._git("add", "-A")
         self._git(*self._identity(), "commit", "-q", "--allow-empty", "-m", message)
         return self._git("rev-parse", "HEAD")
+
+    def _tree_now(self) -> str:
+        """The project's files as they are now, as a git tree: tracked and new ones, not the ignored.
+
+        Built in an index of its own, so neither what the user has staged nor a git command that an
+        agent is running right now is touched.
+        """
+        index = self.workspace / self._git("rev-parse", "--git-path", "index")
+        with tempfile.TemporaryDirectory(prefix="rens-office-") as folder:
+            own = Path(folder) / "index"
+            if index.is_file():
+                # With its time: git tells by it which files may have changed since it was written.
+                shutil.copy2(index, own)
+            env = {"GIT_INDEX_FILE": str(own)}
+            self._git("add", "-A", env=env)
+            return self._git("write-tree", env=env)
+
+    def _keep_tree(self, tree: str, parent: str, message: str, ref: str) -> str:
+        """Keeps a tree in git as a commit under `ref`, off the user's branches. Returns the commit."""
+        commit = self._git(*self._identity(), "commit-tree", tree, "-p", parent, "-m", message)
+        self._git("update-ref", ref, commit)
+        return commit
 
     def _identity(self) -> list[str]:
         """Commits go out under the user's git name, so GitHub credits them; else under the office's."""

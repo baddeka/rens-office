@@ -157,6 +157,7 @@
           <button type="submit" class="btn primary" id="btn-task" data-i18n="btn_task">Give task</button>
           <button type="button" class="btn review" id="btn-review" data-i18n="btn_review">Call reviewer</button>
           <button type="button" class="btn warn" id="btn-rework" data-i18n="btn_rework">Send back</button>
+          <button type="button" class="btn" id="btn-changes" data-i18n="btn_changes">What changed</button>
           <button type="button" class="btn ok" id="btn-accept" data-i18n="btn_accept">Accept</button>
           <button type="button" class="btn ghost" id="btn-stop" data-i18n="btn_stop">Stop</button>
         </div>
@@ -175,6 +176,10 @@
           <span class="autopilot-status" id="autopilot-status" aria-live="polite"></span>
         </div>
         <p class="hint" id="hint"></p>
+        <p class="thrown" id="thrown" hidden>
+          <span id="thrown-text"></span>
+          <button type="button" class="link" id="btn-bring-back" data-i18n="btn_bring_back">Bring it back</button>
+        </p>
       </form>
     </section>
 
@@ -248,6 +253,26 @@
     <div class="room-options" id="room-options"></div>
     <footer class="looks-foot">
       <button type="button" class="btn primary" id="room-done">Done</button>
+    </footer>
+  </dialog>
+
+  <dialog class="looks changes-dialog" id="changes-dialog" aria-labelledby="changes-title">
+    <header class="looks-head">
+      <div>
+        <h2 id="changes-title" data-i18n="changes_title">What changed</h2>
+        <p id="changes-summary" aria-live="polite"></p>
+      </div>
+      <button type="button" class="drawer-close" id="changes-close" data-i18n-label="close">✕</button>
+    </header>
+    <div class="changes-files" id="changes-files"></div>
+    <footer class="looks-foot changes-foot" id="changes-foot">
+      <button type="button" class="btn danger" id="changes-throw" data-i18n="btn_throw">Throw away</button>
+      <button type="button" class="btn ok" id="changes-accept" data-i18n="btn_accept">Accept</button>
+    </footer>
+    <footer class="looks-foot changes-foot" id="changes-sure" hidden>
+      <p id="changes-question"></p>
+      <button type="button" class="btn ghost" id="changes-keep" data-i18n="btn_keep">Keep it</button>
+      <button type="button" class="btn danger" id="changes-throw-yes" data-i18n="btn_throw">Throw away</button>
     </footer>
   </dialog>
 
