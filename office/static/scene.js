@@ -236,6 +236,15 @@
       ".WW.WW.",
       "WW...WW",
     ],
+    question: [
+      ".WWW.",
+      "W...W",
+      "....W",
+      "...W.",
+      "..W..",
+      ".....",
+      "..W..",
+    ],
     lens: [
       ".WWW...",
       "W...W..",
@@ -847,6 +856,11 @@
       sprite(c, SPRITES.cross, s.x + 9, s.y + 5, { W: C.white });
       return;
     }
+    if (status === "asking") {
+      rect(c, s.x, s.y, s.w, s.h, frame % 12 < 8 ? "#c47a12" : "#9a5f0e");
+      sprite(c, SPRITES.question, s.x + 9, s.y + 4, { W: C.white });
+      return;
+    }
     rect(c, s.x, s.y, s.w, s.h, C.screen);
     if (name === "ideator") {
       drawIdeaScreen(c, s, status);
@@ -1040,9 +1054,16 @@
         const left = typing && frame % 2 === 0 ? 1 : 0;
         const right = typing && frame % 2 === 1 ? 1 : 0;
         rect(c, cx - 8, y + 4 + headDy, 3, 4, T);
-        rect(c, cx + 5, y + 4 + headDy, 3, 4, T);
         hand(cx - 7, y + 3 - left + headDy);
-        hand(cx + 5, y + 3 - right + headDy);
+        if (status === "asking") {
+          // a raised hand, waving now and then
+          const wave = frame % 24 < 8 && frame % 4 < 2 ? 1 : 0;
+          rect(c, cx + 7, y - 7, 2, 12, T);
+          hand(cx + 7 + wave, y - 9);
+        } else {
+          rect(c, cx + 5, y + 4 + headDy, 3, 4, T);
+          hand(cx + 5, y + 3 - right + headDy);
+        }
       }
     }
 
@@ -1196,7 +1217,12 @@
     if (running) rect(c, x + 3, y + 3, 1, 1, frame % 4 < 2 ? "#ffe066" : "#b32b3a");
   }
 
-  function drawBoardSticky(c) {
+  // The whiteboard: a small note for each task in the queue, in its developer's color, and a big one
+  // for the task in progress, which moves along the columns.
+  function drawBoardNotes(c) {
+    (state?.queue || []).slice(0, 6).forEach((item, i) => {
+      rect(c, 243 + (i % 3) * 5, 28 + Math.floor(i / 3) * 5, 4, 4, item.developer === "frontend" ? "#f59fb8" : "#8fb8f5");
+    });
     if (!state || state.task === null) return;
     const developer = statusOf(ownerOf(state));
     const reviewer = state.agents.reviewer.status;
@@ -1285,7 +1311,7 @@
     drawSky(ctx, when);
     drawClock(ctx);
     drawSign(ctx);
-    drawBoardSticky(ctx);
+    drawBoardNotes(ctx);
     // back row first, so the front desk overlaps it
     const names = Object.keys(AGENTS).sort((p, q) => AGENTS[p].deskY - AGENTS[q].deskY);
     for (const name of names) {

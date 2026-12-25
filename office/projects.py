@@ -186,7 +186,10 @@ def _describe(folder: Path) -> dict:
     except (OSError, ValueError):
         saved, updated = None, folder.stat().st_mtime
     saved = saved if isinstance(saved, dict) else {}
-    history = [done for done in saved.get("history") or [] if isinstance(done, dict) and isinstance(done.get("title"), str)]
+    history = [
+        done for done in saved.get("history") or []
+        if isinstance(done, dict) and isinstance(done.get("title"), str) and not done.get("undone")
+    ]
     task = saved.get("task_title")
     return {
         "name": folder.name,

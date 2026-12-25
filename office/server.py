@@ -15,7 +15,7 @@ import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from reviewer.context import ContextError
 from reviewer.llm import EFFORTS
@@ -137,7 +137,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
         def do_GET(self):
             if not self._host_allowed():
                 return self._json(HTTPStatus.FORBIDDEN, {"error": FORBIDDEN_HOST})
-            path = urlsplit(self.path).path
+            address = urlsplit(self.path)
+            path = address.path
             if path == "/api/state":
                 return self._json(HTTPStatus.OK, projects.snapshot())
             if path == "/api/events":
@@ -149,7 +150,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             if path == "/api/room":
                 return self._json(HTTPStatus.OK, projects.room())
             if path == "/api/changes":
-                return self._changes()
+                # Of the task in progress, or of an accepted one, named by its commit.
+                return self._changes(parse_qs(address.query).get("commit", [None])[0])
             if path.startswith("/preview/"):
                 # A screenshot from the office's last look at the open project's page.
                 office = projects.office
@@ -165,13 +167,13 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             self._send(HTTPStatus.OK, file.read_bytes(), STATIC_TYPES[file.suffix])
 
-        def _changes(self) -> None:
-            """What the agents changed since the task began, for the page to show."""
+        def _changes(self, commit: str | None) -> None:
+            """What the agents changed in a task, for the page to show."""
             office = projects.office
             try:
                 if office is None:
                     raise ValueError(t(projects.lang, "no_project"))
-                found = office.changes()
+                found = office.accepted_changes(commit) if commit else office.changes()
             except (ValueError, ContextError) as e:
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": str(e)})
             return self._json(HTTPStatus.OK, found)
@@ -224,8 +226,19 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 "/api/throw-away": lambda: office().throw_away(),
                 "/api/bring-back": lambda: office().bring_back(),
                 "/api/stop": lambda: office().stop(str(body.get("agent", ""))),
+                "/api/queue": lambda: office().add_to_queue(
+                    str(body.get("text", "")), str(body.get("developer", "backend")), files=body.get("files")
+                ),
+                "/api/queue/remove": lambda: office().remove_from_queue(body.get("id")),
+                "/api/queue/up": lambda: office().move_up_in_queue(body.get("id")),
+                "/api/queue/start": lambda: office().start_queue(),
+                "/api/answer": lambda: office().answer(body.get("id"), str(body.get("text") or "")),
+                "/api/undo": lambda: office().undo(body.get("commit")),
+                "/api/redo": lambda: office().redo(body.get("commit")),
                 "/api/ideas": lambda: office().generate_ideas(str(body.get("topic", "")), files=body.get("files")),
-                "/api/handoff": lambda: office().hand_off(body.get("index"), body.get("developer") or None),
+                "/api/handoff": lambda: office().hand_off(
+                    body.get("index"), body.get("developer") or None, later=body.get("later") is True
+                ),
                 "/api/styles": lambda: office().propose_styles(str(body.get("brief", "")), files=body.get("files")),
                 "/api/style": lambda: office().choose_style(body.get("index")),
                 "/api/preview": lambda: office().refresh_preview(),

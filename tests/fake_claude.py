@@ -3,14 +3,20 @@
 
 Reads FAKE_CLAUDE_LOG (where to append the received args), FAKE_CLAUDE_REVIEW (the review to
 return when called with the review schema), FAKE_CLAUDE_IDEAS (the ideas to return when called
-with the ideas schema), FAKE_CLAUDE_STYLES (the style directions), FAKE_CLAUDE_PAGE (a file the developer writes as index.html), FAKE_CLAUDE_WRITE (name=content, another file it writes), FAKE_CLAUDE_SKILL (a skill the developer loads), FAKE_CLAUDE_FAIL,
-FAKE_CLAUDE_NOISE (bytes of stderr to write first), FAKE_CLAUDE_HANG (a file to write the pid
+with the ideas schema), FAKE_CLAUDE_STYLES (the style directions), FAKE_CLAUDE_PAGE (a file the
+developer writes as index.html), FAKE_CLAUDE_WRITE (name=content, another file it writes),
+FAKE_CLAUDE_SKILL (a skill the developer loads), FAKE_CLAUDE_ASK (a question the developer ends with,
+its options on the lines below, unless the prompt has it already), FAKE_CLAUDE_FAIL, FAKE_CLAUDE_NOISE (bytes of stderr to write first), FAKE_CLAUDE_HANG (a file to write the pid
 of a child process to before waiting forever, like a developer running a server) and
-FAKE_CLAUDE_RATE_LIMIT (the rate_limit_info of a rate_limit_event to report).
+FAKE_CLAUDE_RATE_LIMIT (the rate_limit_info of a rate_limit_event to report) and FAKE_CLAUDE_LIMIT_WAIT
+(when a used-up limit resets, a Unix time, which it says it waits for before it goes on).
+
+A developer also does what a task's own lines say: "write NAME: TEXT" writes that file.
 """
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -24,7 +30,8 @@ prompt = sys.stdin.read()
 
 if log := os.environ.get("FAKE_CLAUDE_LOG"):
     with open(log, "a") as f:
-        f.write(json.dumps({"args": args, "prompt": prompt}) + "\n")
+        patient = os.environ.get("CLAUDE_CODE_RETRY_WATCHDOG") == "1"
+        f.write(json.dumps({"args": args, "prompt": prompt, "patient": patient}) + "\n")
 
 
 def emit(event):
@@ -86,6 +93,11 @@ emit({"type": "system", "subtype": "init", "session_id": session})
 if limits := os.environ.get("FAKE_CLAUDE_RATE_LIMIT"):
     emit({"type": "rate_limit_event", "rate_limit_info": json.loads(limits)})
 
+if resets := os.environ.get("FAKE_CLAUDE_LIMIT_WAIT"):
+    for attempt in (1, 2, 3):
+        emit({"type": "system", "subtype": "api_retry", "attempt": attempt, "error": "rate_limit", "error_status": 429,
+              "usage_limit": {"resets_at": int(resets), "rate_limit_type": "five_hour"}})
+
 if hang := os.environ.get("FAKE_CLAUDE_HANG"):
     child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
     Path(hang).write_text(str(child.pid))
@@ -128,8 +140,13 @@ else:
     if extra := os.environ.get("FAKE_CLAUDE_WRITE"):  # "name=content": a file the developer writes
         name, _, content = extra.partition("=")
         Path(name).write_text(content, encoding="utf-8")
+    for name, content in re.findall(r"^write (\S+): (.*)$", prompt, re.M):
+        Path(name).write_text(content.replace("\\n", "\n") + "\n", encoding="utf-8")
     emit({"type": "assistant", "message": {"content": [
         {"type": "tool_use", "name": "Write", "input": {"file_path": str(Path.cwd() / "app.py")}},
         {"type": "text", "text": "Created app.py with a hello world."},
     ]}})
-    result("Done: app.py prints hello. Run it with python3 app.py.", cost=0.02)
+    report = "Done: app.py prints hello. Run it with python3 app.py."
+    if (ask := os.environ.get("FAKE_CLAUDE_ASK")) and ask.splitlines()[0] not in prompt:
+        report = f"The start is there.\n\n```question\n{ask}\n```"
+    result(report, cost=0.02)

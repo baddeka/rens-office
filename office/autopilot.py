@@ -1,6 +1,9 @@
-"""The autopilot: work, review and fixes in a loop, up to a number of rounds, until checkren approves."""
+"""The autopilot: work, review and fixes in a loop, up to a number of rounds, until checkren approves.
+Then the next task in the queue, if there is one."""
 
 from __future__ import annotations
+
+from reviewer.context import ContextError
 
 from .core import Busy
 from .team import MAX_ROUNDS
@@ -25,14 +28,15 @@ class Autopilot:
             if turned_on:
                 self.autopilot["round"] = 0
                 self.autopilot["halted"] = None
+                self.queue_on = True
         if turned_on:
             self._log_entry("office", "auto", self._t("autopilot_on", max=self.autopilot["max_rounds"]))
         elif turned_off:
             self._log_entry("office", "auto", self._t("autopilot_off"))
         self._emit_state()
         if turned_on:
-            # Pick up from wherever the work is now: a task in progress, or ideas waiting for one.
-            self._autopilot_step()
+            # Pick up from wherever the work is now: a task in progress, the queue, or ideas.
+            self._queue_step()
             self._autopilot_handoff()
 
     def _autopilot_step(self) -> None:
@@ -42,9 +46,13 @@ class Autopilot:
             # A closed office starts nothing: a run that ends as it closes must not set off the next one.
             if not pilot["enabled"] or pilot["halted"] or self.task is None or self._building() or self._closed:
                 return
+            if self.question:
+                return  # the developer who asked goes on when the user has answered
             verdict = self.verdict
             if verdict is None or verdict.get("sent"):
                 action = "review"
+            elif verdict["approved"] and self.queue:
+                action = "next"
             elif verdict["approved"]:
                 pilot["halted"] = "approved"
                 action = "done"
@@ -56,7 +64,7 @@ class Autopilot:
             else:
                 pilot["round"] += 1
                 action = "rework"
-            rounds, limit = pilot["round"], pilot["max_rounds"]
+            rounds, limit, title = pilot["round"], pilot["max_rounds"], self.task_title
 
         try:
             if action == "review":
@@ -64,21 +72,31 @@ class Autopilot:
             elif action == "rework":
                 self._log_entry("office", "auto", self._t("autopilot_round", round=rounds, max=limit))
                 self.send_rework()
+            elif action == "next":
+                self.accept(auto=True)
             elif action == "done":
                 self._log_entry("office", "auto", self._t("autopilot_done", rounds=rounds))
                 self._emit_state()
+                self._notice("done", "reviewer", "notice_approved", title=title)
             else:
                 self._log_entry("office", "auto", self._t("autopilot_limit", max=limit))
                 self._emit_state()
+                self._notice("problem", "reviewer", "notice_limit", title=title, max=limit)
         except (Busy, ValueError):
             # Someone else started something in between; the next finished run steps again.
             pass
+        except ContextError as e:
+            # Git refused the commit, say through a hook of the project's own.
+            self._log_entry("office", "error", str(e))
+            self._halt_autopilot("error")
+            self._notice("problem", "office", "notice_not_committed", error=e)
 
     def _autopilot_handoff(self) -> None:
-        """With the autopilot on, fresh ideas go to the developer when the office is free."""
+        """With the autopilot on, a fresh idea goes to the developer when the office is free and no
+        task of the user's is waiting."""
         with self._lock:
             if (
-                not self.autopilot["enabled"] or not self.ideas or self.task is not None
+                not self.autopilot["enabled"] or not self.ideas or self.task is not None or self.queue
                 or self._building() or self._closed
             ):
                 return

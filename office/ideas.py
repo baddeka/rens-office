@@ -6,7 +6,7 @@ from reviewer.claude_code import ClaudeCodeRun, ClaudeCodeStopped
 
 from .core import Busy, file_names, shorten
 from .ideator import IDEATOR_PROMPT, IDEATOR_TOOLS, IdeasOutput, idea_request, parse_ideas, task_from_idea
-from .team import NAMES
+from .team import DEVELOPERS, NAMES
 
 
 class Ideas:
@@ -38,6 +38,7 @@ class Ideas:
                 effort=self._effort("ideator"),
                 resume=self._ideator_session,
                 plugin_dirs=self._plugin_dirs["ideator"],
+                patient=True,
             )
             if self._closed:
                 run.stop()
@@ -45,8 +46,9 @@ class Ideas:
         self._emit_state()
         self._start(self._ideate, run, topic)
 
-    def hand_off(self, index, developer: str | None = None) -> None:
-        """Gives one of the ideas to a developer as the next task: the one idearen picked, unless named."""
+    def hand_off(self, index, developer: str | None = None, later: bool = False) -> None:
+        """Gives one of the ideas to a developer: the one idearen picked, unless named. It starts at
+        once, or with `later` waits in the queue for its turn."""
         with self._lock:
             if not self.ideas:
                 raise ValueError(self._t("no_ideas"))
@@ -56,16 +58,25 @@ class Ideas:
                 raise ValueError(self._t("bad_idea")) from None
             if not 0 <= n < len(self.ideas):
                 raise ValueError(self._t("bad_idea"))
-            self._busy_check()
             idea = self.ideas[n]
             developer = developer or idea["developer"]
             text = task_from_idea(idea, self.topic or "", self._t("idea_intro"), self._t("idea_guard"))
-            self.start_task(text, developer, title=idea["title"], from_idea=True)
+            if later:
+                if developer not in DEVELOPERS:
+                    raise ValueError(self._t("bad_developer"))
+                if idea["handed"]:
+                    raise ValueError(self._t("already_handed"))
+                self._enqueue({"text": text, "title": idea["title"], "developer": developer, "idea": idea["title"]})
+            else:
+                self._busy_check()
+                self.start_task(text, developer, title=idea["title"], from_idea=True)
+                idea["start"] = self.start  # so throwing the work away frees the idea again
             idea["handed"] = True
-            idea["start"] = self.start  # so throwing the work away frees the idea again
             idea["developer"] = developer
             self._phrase("ideator", "handed_off", name=NAMES[developer], title=shorten(idea["title"], 40))
         self._emit_state()
+        if later:
+            self._queue_step()
 
     def _ideate(self, run: ClaudeCodeRun, topic: str) -> None:
         try:
@@ -78,6 +89,8 @@ class Ideas:
             with self._lock:
                 self.agents["ideator"]["skill"] = None
             self._announce("ideator", "stopped" if stopped else "ideas_failed", "idle")
+            if not stopped:
+                self._notice("problem", "ideator", "notice_failed", name=NAMES["ideator"], error=e)
             return
         finally:
             with self._lock:
@@ -95,3 +108,5 @@ class Ideas:
         self._log_entry("ideator", "ideas", self._t("log_ideas", count=len(ideas), topic=topic, titles=titles))
         self._announce("ideator", "ideas_ready", "ready", count=len(ideas))
         self._autopilot_handoff()
+        if not any(idea["handed"] for idea in ideas):  # the autopilot may have given one away already
+            self._notice("done", "ideator", "notice_ideas", count=len(ideas), topic=topic)

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import time
+
 from reviewer.claude_code import ClaudeCodeRun, ClaudeCodeStopped
+
+from .team import NAMES
 
 # Subscription limit windows as Claude Code names them, in the order the page shows them.
 LIMIT_WINDOWS = ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet")
@@ -13,7 +17,8 @@ LIMITS_CHECK_MODEL = "haiku"
 
 
 class Limits:
-    """Reading the limits with one tiny request, and keeping the latest ones any run reported."""
+    """Reading the limits with one tiny request, keeping the latest ones any run reported, and
+    saying so when an agent waits for one to reset."""
 
     def refresh_limits(self) -> None:
         """Reads the subscription's limits with one tiny request, unless a check is under way."""
@@ -54,6 +59,27 @@ class Limits:
             with self._lock:
                 self.limits = windows
             self._emit_state()
+
+    def _on_retry(self, agent: str, event: dict) -> None:
+        """Claude didn't answer, and Claude Code will ask again: in a moment, or when a usage limit resets."""
+        limit = event.get("usage_limit")
+        clock = clock_time(limit.get("resets_at")) if isinstance(limit, dict) else None
+        if clock is not None:
+            if self._bubble_src[agent] != ("waits_for_limit", {"time": clock}):  # one wait can be reported many times
+                self._log_entry("office", "auto", self._t("log_limit_wait", name=NAMES[agent], time=clock))
+                self._announce(agent, "waits_for_limit", time=clock)
+        elif event.get("attempt") not in (1, 2):  # those two pass in a second or so
+            self._announce(agent, "no_answer_yet")
+
+
+def clock_time(moment) -> str | None:
+    """A Unix time on this computer's clock, like 15:45; None when it isn't one."""
+    if not isinstance(moment, (int, float)):
+        return None
+    try:
+        return time.strftime("%H:%M", time.localtime(moment))
+    except (ValueError, OverflowError, OSError):
+        return None
 
 
 def limit_windows(info) -> list[dict]:

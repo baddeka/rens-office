@@ -47,6 +47,8 @@ class Memory:
             "thrown": self.thrown,
             "task": self.task,
             "task_title": self.task_title,
+            "queue": self.queue,
+            "question": self.question,
             "verdict": self.verdict,
             "owner": self.owner,
             "reply": self.desks[self.owner].reply,
@@ -94,7 +96,12 @@ class Memory:
                 self.owner = saved.get("owner") if saved.get("owner") in DEVELOPERS else "backend"
                 self.desks[self.owner].reply = _text(saved.get("reply") or saved.get("worker_reply"))
                 self.start = self._commit_or_none(saved.get("start")) if self.task else None
+                self.question = _question(saved.get("question")) if self.task else None
+                if self.question:
+                    self._show_question()
                 self.thrown = self._thrown(saved.get("thrown")) if not self.task else None
+            # The queue waits for the user's word: opening a project must not set the agents to work.
+            self.queue = _queue(saved.get("queue"))
             self.topic = _text(saved.get("topic"))
             self.ideas = _ideas(saved.get("ideas")) if self.topic else None
             self.styles = _styles(saved.get("styles"))
@@ -139,6 +146,7 @@ class Memory:
             **value,
             "verdict": _verdict(value.get("verdict")),
             "reply": _text(value.get("reply")),
+            "question": _question(value.get("question")),
             "start": self._commit_or_none(value.get("start")),
         }
 
@@ -151,11 +159,17 @@ class Memory:
             "",
             f"## {self._t('summary_done')}",
         ]
-        lines += [f"- {_when(done['time'])} · {done['title']}{_by(done)}" for done in self.history] or [
-            self._t("summary_nothing_done")
-        ]
+        lines += [
+            f"- {_when(done['time'])} · {done['title']}{_by(done)}" + (f" · {self._t('summary_undone')}" if done.get("undone") else "")
+            for done in self.history
+        ] or [self._t("summary_nothing_done")]
         lines += ["", f"## {self._t('summary_now')}"]
         lines += [f"**{self.task_title}**", "", self.task] if self.task else [self._t("summary_no_task")]
+        if self.question:
+            lines += ["", self._t("notice_question", name=NAMES[self.question["agent"]], question=self.question["text"])]
+        if self.queue:
+            lines += ["", f"## {self._t('summary_queue')}"]
+            lines += [f"{n}. {item['title']} ({NAMES[item['developer']]})" for n, item in enumerate(self.queue, 1)]
         if self.verdict:
             state = "sent" if self.verdict.get("sent") else "approved" if self.verdict["approved"] else "rejected"
             lines += ["", f"## {self._t('summary_review_' + state)}", self.verdict["summary"]]
@@ -173,8 +187,8 @@ class Memory:
         """For an agent starting a fresh conversation in a project with a past: what was done, and
         for a rework the task and its notes. Nothing for a project without one."""
         notes = []
-        if self.history:
-            notes += [self._t("context_done"), *(f"- {done['title']}{_by(done)}" for done in self.history)]
+        if done_tasks := [done for done in self.history if not done.get("undone")]:
+            notes += [self._t("context_done"), *(f"- {done['title']}{_by(done)}" for done in done_tasks)]
         if with_task and self.task:
             notes += [self._t("context_task", task=self.task)]
         if not notes:
@@ -278,6 +292,32 @@ def _ideas(value) -> list[dict] | None:
         and isinstance(idea.get("handed"), bool)
     ]
     return ideas or None
+
+
+def _queue(value) -> list[dict]:
+    """The tasks that were waiting, as they were saved."""
+    return [
+        {"idea": None, **item}
+        for item in (value if isinstance(value, list) else [])
+        if isinstance(item, dict)
+        and all(isinstance(item.get(k), str) and item[k] for k in ("id", "text", "title"))
+        and item.get("developer") in DEVELOPERS
+        and isinstance(item.get("files"), list)
+        and all(isinstance(name, str) for name in item["files"])
+        and isinstance(item.get("idea"), (str, type(None)))
+    ]
+
+
+def _question(value) -> dict | None:
+    """A developer's open question, as it was saved."""
+    ok = (
+        isinstance(value, dict)
+        and all(isinstance(value.get(k), str) and value[k] for k in ("id", "text"))
+        and value.get("agent") in DEVELOPERS
+        and isinstance(value.get("options"), list)
+        and all(isinstance(o, dict) and isinstance(o.get("label"), str) and isinstance(o.get("about"), str) for o in value["options"])
+    )
+    return value if ok else None
 
 
 def _preview(value, folder: Path) -> dict | None:

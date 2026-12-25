@@ -305,6 +305,50 @@ h2 { font-size: 18px; }
 .agent[data-status="rejected"] .dot { background: #ff6b6b; }
 .agent[data-status="thinking"] .dot { background: #6ee7b7; animation: blink 0.8s steps(1) infinite; }
 .agent[data-status="ready"] .dot { background: #f2cd4b; }
+.agent[data-status="asking"] .dot { background: #ffab3d; animation: blink 0.8s steps(1) infinite; }
+
+/* ---------- a developer's question ---------- */
+
+.question { --accent: var(--backend); border-color: var(--warn); }
+.question[data-agent="frontend"] { --accent: var(--frontend); }
+.question-head { display: flex; align-items: flex-start; gap: 14px; }
+.question-head > div { min-width: 0; }
+.question-head .portrait { border-color: var(--accent); }
+.question-text { margin: 6px 0 0; font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+.question-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.question-options:empty { display: none; }
+.question .topic-row { margin-top: 18px; }
+.option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  height: 100%;
+  min-height: 48px;
+  padding: 9px 12px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 3px solid var(--ink);
+  border-left: 8px solid var(--accent);
+  box-shadow: 0 4px 0 var(--ink);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.option strong { font-weight: 600; font-size: 21px; line-height: 1.2; }
+.option span { margin-top: 3px; color: var(--muted); font-size: 18px; line-height: 1.25; }
+.option:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, var(--panel-2)); }
+.option:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--ink); }
+.option:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.option:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---------- task panel ---------- */
 
@@ -350,6 +394,39 @@ textarea:focus-visible, .btn:focus-visible { outline: 3px solid var(--focus); ou
 .btn.warn { --face: var(--warn); --edge: var(--warn-dark); color: #fff; }
 .btn.ghost { --face: var(--panel); }
 .btn.danger { --face: #c23a3a; --edge: #a32f2f; color: #fff; }
+
+/* the tasks waiting their turn */
+.queue { margin-top: 16px; }
+.queue-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.queue h3 { margin: 0; font: 15px/1.2 var(--pixel-font); letter-spacing: 0.06em; }
+.queue-list { display: flex; flex-direction: column; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; counter-reset: place; }
+.queue-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 4px 2px 10px;
+  background: var(--panel-2);
+  border: 2px solid var(--ink);
+  counter-increment: place;
+}
+.queue-list li::before { content: counter(place); flex: none; min-width: 1.6ch; color: var(--muted); font: 15px/1 var(--pixel-font); }
+.queue-list .dev-tag { flex: none; }
+.queue-task { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.queue-button {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  font: 700 16px/1 system-ui, sans-serif;
+  color: var(--text);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.queue-button:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+.queue-button[data-action="remove"]:hover { color: #fff; background: #c23a3a; }
+.queue-button:focus-visible { outline: 3px solid var(--focus); outline-offset: -1px; }
+.queue-note { margin: 8px 0 0; color: var(--muted); font-size: 18px; }
 
 .hint { margin: 12px 0 0; min-height: 1.4em; color: var(--muted); font-size: 19px; }
 .thrown { margin: 4px 0 0; font-size: 19px; }
@@ -408,6 +485,40 @@ textarea:focus-visible, .btn:focus-visible { outline: 3px solid var(--focus); ou
 .sev.major { background: #c4533a; }
 .sev.minor { background: var(--warn); }
 .sev.nit { background: #7d7486; }
+
+/* ---------- the accepted tasks ---------- */
+
+.history-hint { margin: 6px 0 12px; color: var(--muted); font-size: 18px; }
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  margin: 0;
+  padding: 3px 4px 3px 3px;
+  overflow-y: auto;
+  list-style: none;
+}
+.past {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 7px 10px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--panel-2);
+  border: 2px solid var(--ink);
+  border-left: 6px solid var(--ok);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.past strong { display: block; font-weight: 600; line-height: 1.2; }
+.past span { color: var(--muted); font-size: 17px; }
+.past:hover { background: color-mix(in srgb, var(--ok) 14%, var(--panel-2)); }
+.past:focus-visible { outline: 3px solid var(--focus); outline-offset: 0; }
+.past[data-undone="true"] { border-left-color: var(--muted); }
+.past[data-undone="true"] strong { color: var(--muted); font-weight: 400; text-decoration: line-through; }
 
 /* ---------- log ---------- */
 
@@ -777,6 +888,25 @@ code {
 .time-switch button[data-time="night"][aria-pressed="true"] { background: #1f3566; }
 .time-switch button[data-time="day"][aria-pressed="true"] { color: #2b2433; background: #ffe066; }
 
+/* ---------- the bell: whether the office may call the user ---------- */
+
+.bell {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 2px solid var(--ink);
+  cursor: pointer;
+}
+.bell .bell-off { fill: var(--bad); }
+.bell[aria-pressed="true"] { color: #2b2433; background: #ffe066; }
+.bell[aria-pressed="true"] .bell-off { display: none; }
+.bell:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
 /* ---------- autopilot ---------- */
 
 .autopilot {
@@ -867,7 +997,8 @@ body.drawer-open { overflow: hidden; }
 .drawer[data-agent="frontend"] { --accent: var(--frontend); }
 .drawer[data-agent="reviewer"] { --accent: var(--reviewer); }
 .drawer[data-agent="ideator"] { --accent: var(--ideator); }
-.drawer[data-status="thinking"] .drawer-status { color: var(--accent); font-weight: 600; }
+.drawer[data-status="thinking"] .drawer-status,
+.drawer[data-status="asking"] .drawer-status { color: var(--accent); font-weight: 600; }
 .drawer.open { transform: none; visibility: visible; transition: transform 0.32s cubic-bezier(0.2, 0.9, 0.2, 1); }
 
 /* the curtain's top edge: a rod with rings */
@@ -988,8 +1119,14 @@ form.dropping { outline: 3px dashed var(--focus); outline-offset: -6px; }
   .bubble-text { -webkit-line-clamp: 2; line-clamp: 2; }
   .nameplate { padding: 2px 5px; gap: 4px; }
   .nameplate .status-text { display: none; }
-  /* four bubbles do not fit a phone-sized room: only agents at work speak; the monitors show the rest */
-  .agent:not([data-status="working"], [data-status="reviewing"], [data-status="thinking"]) .bubble { display: none; }
+  /* a queued task's title gets a line of its own under who does it and the buttons */
+  .queue-list li { flex-wrap: wrap; }
+  .queue-list .dev-tag { margin-right: auto; }
+  .queue-task { order: 1; flex-basis: 100%; padding: 0 6px 6px 0; }
+
+  /* four bubbles do not fit a phone-sized room: only agents at work, or with a question, speak; the
+     monitors show the rest */
+  .agent:not([data-status="working"], [data-status="reviewing"], [data-status="thinking"], [data-status="asking"]) .bubble { display: none; }
   .meta .cost { display: none; }
   /* the switches get their own row under the logo */
   .topbar { flex-wrap: wrap; row-gap: 10px; }

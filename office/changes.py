@@ -18,7 +18,6 @@ from reviewer import context
 
 from .designer import DESIGN_FILE, design_md
 from .memory import OFFICE_DIR
-from .team import DEVELOPERS
 
 START_REF = "refs/rens-office/start"
 THROWN_REFS = "refs/rens-office/thrown"
@@ -89,6 +88,7 @@ class Changes:
                 "owner": self.owner,
                 "verdict": self.verdict,
                 "reply": self.desks[self.owner].reply,
+                "question": self.question,
                 "start": self.start,
                 "commit": work,
                 "ref": ref,
@@ -99,16 +99,17 @@ class Changes:
             self.task = None
             self.task_title = None
             self.verdict = None
+            self.queue_on = False  # the next task would be the end of bringing this one back
+            self._drop_question()
             for idea in self.ideas or []:
                 if self.start and idea.get("start") == self.start:
                     idea["handed"] = False  # it can go to a developer again
             self.start = None
             self._match_style()
-            for developer in DEVELOPERS:
-                desk = self.desks[developer]
+            for desk in self.desks.values():
                 desk.reply = None
-                # Its conversation remembers writing those files, so its next message says they are gone.
-                desk.note = self._t("thrown_note", title=title) if desk.session_id else None
+            # A conversation remembers writing those files, so the next message says they are gone.
+            self._tell_desks("thrown", self._t("thrown_note", title=title))
             self._phrase(self.owner, "thrown_waiting")
             self.agents["reviewer"]["status"] = "idle"
             self._phrase("reviewer", "reviewer_waiting")
@@ -142,10 +143,12 @@ class Changes:
                 if self.start and idea.get("start") == self.start:
                     idea["handed"] = True
             self._match_style()
-            for desk in self.desks.values():
-                desk.note = None
+            self._untell_desks("thrown")
             self.desks[self.owner].reply = thrown["reply"]
             self._phrase(self.owner, "brought_back")
+            self.question = thrown.get("question")
+            if self.question:
+                self._show_question()
         self._log_entry("user", "thrown", self._t("log_brought_back", title=thrown["title"]))
         self._emit_state()
         self._start(self._show_page)

@@ -140,9 +140,9 @@ def test_a_closed_office_takes_no_autopilot_step(fake_claude, tmp_path, monkeypa
     assert not any(e["kind"] == "handoff" for e in office._log)
 
 
-def test_only_developers_and_the_idea_maker_can_be_stopped(tmp_path):
-    with pytest.raises(ValueError, match="Only backren, frontren and idearen"):
-        Office(tmp_path / "ws").stop("reviewer")
+def test_only_agents_can_be_stopped(tmp_path):
+    with pytest.raises(ValueError, match="no such agent"):
+        Office(tmp_path / "ws").stop("the cat")
 
 
 def test_the_history_says_who_built_each_task(fake_claude, tmp_path):  # noqa: F811

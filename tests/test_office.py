@@ -446,6 +446,13 @@ def test_page_url_is_one_the_server_accepts():
     assert page_url("100.64.0.7", 8000) == "http://100.64.0.7:8000"
 
 
+def test_every_snapshot_says_which_one_is_newer(server):
+    url, office = server
+    before = office.snapshot()["order"]
+    _, answer = request(url + "/api/autopilot", "POST", {"enabled": True}, {"Content-Type": "application/json"})
+    assert before < json.loads(answer)["order"] < office.snapshot()["order"]
+
+
 def test_a_client_that_stops_talking_is_dropped(tmp_path, monkeypatch):
     monkeypatch.setattr(office_server, "SOCKET_TIMEOUT_SECONDS", 0.5)
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(projects_with(make_office(tmp_path), tmp_path)))
@@ -518,6 +525,50 @@ def test_shutdown_stops_a_review_in_progress(fake_claude, tmp_path, monkeypatch)
     assert process_gone(child)
     office.wait_idle()
     assert office.agents["reviewer"]["status"] != "reviewing"
+
+
+def test_a_review_can_be_stopped_during_a_check(fake_claude, tmp_path):
+    office = make_office(tmp_path)
+    office.start_task("x")
+    office.wait_idle()
+    pid_file = tmp_path / "check.pid"
+    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait", "touch second"]\n')
+    office.request_review()
+    child = int(wait_for_file(pid_file))
+
+    office.stop("reviewer")
+    office.wait_idle()
+
+    assert process_gone(child) and not (office.workspace / "second").exists()
+    assert office.agents["reviewer"] == {"status": "idle", "bubble": "Стоп. Жду указаний", "skill": None}
+    assert office.verdict is None and office.task == "x"
+    assert len(fake_claude()) == 1  # checkren was not asked
+
+    (office.workspace / ".ai-review.toml").unlink()
+    office.request_review()
+    office.wait_idle()
+    assert office.verdict["approved"]
+
+
+def test_a_review_can_be_stopped_while_checkren_reads(fake_claude, tmp_path, monkeypatch):
+    office = make_office(tmp_path)
+    office.set_autopilot(True)
+    office.start_task("x")
+    office.wait_idle()
+    assert office.autopilot["halted"] == "approved"
+    pid_file = tmp_path / "child.pid"
+    monkeypatch.setenv("FAKE_CLAUDE_HANG", str(pid_file))
+    office.autopilot["halted"] = None
+    office.request_review()
+    child = int(wait_for_file(pid_file))
+
+    office.stop("reviewer")
+    office.wait_idle()
+
+    assert process_gone(child)
+    assert office.agents["reviewer"]["status"] == "idle" and office.autopilot["halted"] == "stopped"
+    with pytest.raises(ValueError, match="checkren сейчас не работает"):
+        office.stop("reviewer")
 
 
 def test_runs_started_after_shutdown_are_stopped(fake_claude, tmp_path):

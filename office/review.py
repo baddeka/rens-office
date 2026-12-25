@@ -6,12 +6,13 @@ from dataclasses import asdict
 from pathlib import Path
 
 from reviewer import context
-from reviewer.claude_code import ClaudeCodeRun
+from reviewer.claude_code import ClaudeCodeRun, ClaudeCodeStopped
 from reviewer.cli import load_config
 from reviewer.llm import BLOCKING, DEFAULT_EFFORT, Issue, Verdict, review
 from reviewer.processes import kill_tree
 
 from .i18n import t
+from .team import NAMES
 
 REVIEWER_PERSONA = (
     "In this office you are checkren, the reviewer. The developers whose work you check are backren "
@@ -73,10 +74,13 @@ class Reviewing:
             self._busy_check()
             if self.baseline is None:
                 raise ValueError(self._t("no_task_yet"))
+            if self.question:
+                raise ValueError(self._t("answer_first", name=NAMES[self.question["agent"]]))
             # On a re-review the reviewer checks that its earlier notes were fixed.
             previous = self.verdict["issues"] if self.verdict and self.verdict.get("sent") else None
             # Also when the verdict had no notes, only failing checks: the reply says what was done about them.
             reply = self.desks[self.owner].reply if previous is not None else None
+            self._review_stopped = False
             self.agents["reviewer"]["status"] = "reviewing"
             self._phrase("reviewer", "looking_at_changes")
         if auto:
@@ -86,17 +90,35 @@ class Reviewing:
         self._emit_state()
         self._start(self._review, previous, reply)
 
+    def _stop_review(self) -> None:
+        """Ends the review: the check in progress or checkren's own run at once, and a look at the
+        page, which takes seconds, when it is over."""
+        with self._lock:
+            if self.agents["reviewer"]["status"] != "reviewing":
+                raise ValueError(self._t("not_running", name=NAMES["reviewer"]))
+            self._review_stopped = True
+            run, check = self._review_run, self._check_proc
+        if run is not None:
+            run.stop()
+        if check is not None:
+            kill_tree(check, force=True)
+
+    def _review_goes_on(self) -> None:
+        if self._review_stopped:
+            raise ClaudeCodeStopped()
+
     def _track_review(self, run: ClaudeCodeRun) -> None:
+        run.patient = True  # like the other agents' runs
         with self._lock:
             self._review_run = run
-            if self._closed:
+            if self._closed or self._review_stopped:
                 run.stop()
 
     def _track_check(self, proc) -> None:
         with self._lock:
             self._check_proc = proc
-            closed = self._closed
-        if closed:
+            stopped = self._closed or self._review_stopped
+        if stopped:
             kill_tree(proc, force=True)
 
     def _review(self, previous: list[dict] | None = None, reply: str | None = None) -> None:
@@ -120,12 +142,14 @@ class Reviewing:
                 finally:
                     with self._lock:
                         self._check_proc = None
+                self._review_goes_on()
                 ctx.checks.append(check)
                 self._log_entry("reviewer", "check", f"{'✓' if check.passed else '✗'} {command}")
             seen = None
             if config.get("page_check", True) and touches_page(ctx.diff):
                 self._announce("reviewer", "looking_at_page")
                 seen = self._look_at_page()
+                self._review_goes_on()
             if seen is not None:
                 broken = seen.problems()
                 page = context.CheckResult(self._t("page_check"), 1 if broken else 0, "\n".join(broken))
@@ -170,20 +194,29 @@ class Reviewing:
                     phrase = ("needs_fixes", {"count": blocking}) if blocking else ("checks_failed", {})
         except Exception as e:
             # A stuck "reviewing" would block the office, so every failure ends the review.
-            self._log_entry("reviewer", "error", str(e))
+            stopped = self._review_stopped or self._closed
+            self._log_entry("reviewer", "error", self._t("log_stopped") if stopped else str(e))
             with self._lock:
                 self.agents["reviewer"]["skill"] = None
-            self._announce("reviewer", "review_failed", "idle")
-            self._halt_autopilot("error")
+            self._announce("reviewer", "stopped" if stopped else "review_failed", "idle")
+            self._halt_autopilot("stopped" if stopped else "error")
+            if not stopped:
+                self._notice("problem", "reviewer", "notice_failed", name=NAMES["reviewer"], error=e)
             return
 
         data = verdict_to_dict(verdict, ctx)
         with self._lock:
+            title = self.task_title  # read here: with the verdict out, the work can be accepted at any moment
             self.verdict = data
             self.cost_usd += verdict.cost_usd or 0
             self.agents["reviewer"]["skill"] = None
         self._log_entry("reviewer", "verdict", verdict.summary)
         self._announce("reviewer", phrase[0], "approved" if verdict.approved else "rejected", **phrase[1])
+        if not self.autopilot["enabled"]:
+            if verdict.approved:
+                self._notice("done", "reviewer", "notice_approved", title=title)
+            else:
+                self._notice("problem", "reviewer", "notice_rejected", title=title)
         self._autopilot_step()
 
 

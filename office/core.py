@@ -7,7 +7,7 @@ import queue
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from reviewer.claude_code import STOP_GRACE_SECONDS, ClaudeCodeRun
@@ -38,16 +38,14 @@ class Busy(Exception):
 
 
 @dataclass
-
-
 class Desk:
     """A developer's own state: the run in progress, its Claude Code conversation, its last reply,
-    and what its next message has to tell it first."""
+    and what its next message has to tell it first, each thing under a name of its own."""
 
     run: ClaudeCodeRun | None = None
     session_id: str | None = None
     reply: str | None = None
-    note: str | None = None
+    notes: dict[str, str] = field(default_factory=dict)
 
 
 class OfficeCore:
@@ -94,6 +92,7 @@ class OfficeCore:
 
         self._lock = threading.RLock()
         self._subscribers: list[queue.Queue] = []
+        self._snapshots = 0
         self._log: deque[dict] = deque(maxlen=LOG_LIMIT)
         # Each developer's desk: its run, its conversation and its last reply, which a re-review
         # hears as its side of each note.
@@ -101,8 +100,9 @@ class OfficeCore:
         self._ideator_run: ClaudeCodeRun | None = None
         # The idea maker keeps one conversation, so asking again on a topic brings new ideas.
         self._ideator_session: str | None = None
-        # The reviewer's run and the check being run, so shutdown() can end them too.
+        # The reviewer's run and the check being run, so Stop and shutdown() can end them.
         self._review_run: ClaudeCodeRun | None = None
+        self._review_stopped = False
         self._check_proc = None
         self._limits_run: ClaudeCodeRun | None = None
         self._look_proc = None
@@ -123,6 +123,12 @@ class OfficeCore:
         self.thrown: dict | None = None
         self.task: str | None = None
         self.task_title: str | None = None
+        # The tasks waiting their turn, and whether the next one starts by itself (see task_queue.py):
+        # {"id", "text", "title", "developer", "files", "idea"}.
+        self.queue: list[dict] = []
+        self.queue_on = False
+        # What a developer asked the user: {"id", "agent", "text", "options"} (see questions.py).
+        self.question: dict | None = None
         self.verdict: dict | None = None
         self.topic: str | None = None
         self.ideas: list[dict] | None = None
@@ -132,7 +138,8 @@ class OfficeCore:
         # one is the project's DESIGN.md.
         self.styles: dict | None = None
         self.cost_usd = 0.0
-        # The tasks accepted in this project, oldest first: {"title", "commit", "time", "by"}.
+        # The tasks accepted in this project, oldest first: {"title", "commit", "time", "by", "work"},
+        # and "undone", the commit that took it out again (see history.py).
         self.history: list[dict] = []
         # The subscription's usage limits, from the last rate_limit_event any agent's run reported.
         self.limits: list[dict] | None = None
@@ -152,7 +159,11 @@ class OfficeCore:
 
     def snapshot(self) -> dict:
         with self._lock:
+            self._snapshots += 1
             return {
+                # The page gets snapshots as events and as answers to its clicks, and one can overtake
+                # another on the way; by this number it keeps to the newest.
+                "order": self._snapshots,
                 "agents": {k: dict(v) for k, v in self.agents.items()},
                 "task": self.task,
                 "owner": self.owner,
@@ -161,6 +172,9 @@ class OfficeCore:
                 "verdict": dict(self.verdict) if self.verdict else None,
                 "project": {"name": self.workspace.name, "path": str(self.workspace)},
                 "history": [dict(done) for done in self.history],
+                "queue": [dict(item) for item in self.queue],
+                "queue_on": self.queue_on,
+                "question": dict(self.question) if self.question else None,
                 "cost_usd": round(self.cost_usd, 4),
                 "limits": [dict(window) for window in self.limits] if self.limits else None,
                 "limits_checking": self._limits_run is not None,
@@ -265,6 +279,11 @@ class OfficeCore:
             self._keep(lambda: append_line(self.workspace / LOG_FILE, json.dumps(entry, ensure_ascii=False)))
         self._broadcast({"type": "log", "entry": entry})
 
+    def _notice(self, kind: str, agent: str, key: str, **values) -> None:
+        """Tells the page that the office now waits for the user, so it can ring: what went on ended
+        as "done" or as a "problem", or `agent` has a "question"."""
+        self._broadcast({"type": "notice", "kind": kind, "agent": agent, "text": self._t(key, **values)})
+
     def _set_agent(self, agent: str, status: str | None = None, bubble: str | None = None) -> None:
         with self._lock:
             if status is not None:
@@ -297,6 +316,17 @@ class OfficeCore:
         if self.agents[developer]["status"] in ("working", "thinking"):
             raise Busy(self._t("busy_dev", name=NAMES[developer]))
 
+    def _tell_desks(self, name: str, note: str) -> None:
+        """Has each developer whose conversation remembers this project hear `note` with its next message."""
+        for desk in self.desks.values():
+            if desk.session_id:
+                desk.notes[name] = note
+
+    def _untell_desks(self, name: str) -> bool:
+        """Takes back a note that no longer holds. False when a developer has heard it already."""
+        waiting = [desk.notes.pop(name, None) for desk in self.desks.values() if desk.session_id]
+        return all(waiting)
+
     def _building(self) -> bool:
         """Whether a developer or the reviewer is at work, which the autopilot waits for."""
         try:
@@ -313,8 +343,11 @@ class OfficeCore:
         thread.start()
 
     def stop(self, agent: str) -> None:
+        if agent == "reviewer":
+            self._stop_review()
+            return
         if agent not in (*DEVELOPERS, "ideator"):
-            raise ValueError(self._t("cannot_stop"))
+            raise ValueError(self._t("bad_agent"))
         with self._lock:
             run = self._ideator_run if agent == "ideator" else self.desks[agent].run
         if run is None:
@@ -358,6 +391,9 @@ class OfficeCore:
                 with self._lock:
                     desk = self.desks[agent]
                     desk.session_id = event.get("session_id") or desk.session_id
+            return
+        if event.get("type") == "system" and event.get("subtype") == "api_retry":
+            self._on_retry(agent, event)
             return
         if event.get("type") == "rate_limit_event":
             self._update_limits(event.get("rate_limit_info"))

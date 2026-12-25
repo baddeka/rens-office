@@ -27,6 +27,12 @@
         <button type="button" data-time="day" aria-pressed="false" data-i18n="time_day">DAY</button>
         <button type="button" data-time="night" aria-pressed="false" data-i18n="time_night">NIGHT</button>
       </div>
+      <button type="button" class="bell" id="btn-bell" aria-pressed="false" data-i18n-title="bell" data-i18n-label="bell">
+        <svg viewBox="0 0 11 10" width="22" height="20" aria-hidden="true" shape-rendering="crispEdges">
+          <path fill="currentColor" d="M5 0h1v1H5zM4 1h3v1H4zM3 2h5v4H3zM2 6h7v1H2zM1 7h9v1H1zM4 9h3v1H4z"/>
+          <path class="bell-off" d="M0 9h2v1H0zM1 8h2v1H1zM2 7h2v1H2zM3 6h2v1H3zM4 5h2v1H4zM5 4h2v1H5zM6 3h2v1H6zM7 2h2v1H7zM8 1h2v1H8zM9 0h2v1H9z"/>
+        </svg>
+      </button>
       <div class="lang-switch" role="group" aria-label="Language">
         <button type="button" data-lang="en" aria-pressed="true">EN</button>
         <button type="button" data-lang="ru" aria-pressed="false">RU</button>
@@ -105,6 +111,22 @@
         <button type="button" class="link" id="btn-decorate" data-i18n="decorate">Decorate the office</button>
       </div>
 
+      <form class="panel question" id="question" hidden>
+        <div class="question-head">
+          <canvas class="portrait" id="question-portrait" width="20" height="20" aria-hidden="true"></canvas>
+          <div aria-live="polite">
+            <h2 id="question-title"></h2>
+            <p class="question-text" id="question-text"></p>
+          </div>
+        </div>
+        <ul class="question-options" id="question-options"></ul>
+        <div class="topic-row">
+          <input id="question-input" type="text" autocomplete="off" maxlength="1000" data-i18n-placeholder="answer_placeholder" data-i18n-label="answer_placeholder">
+          <button type="submit" class="btn primary" id="btn-answer" data-i18n="btn_answer">Answer</button>
+          <button type="button" class="btn ghost" id="btn-decide" data-i18n="btn_decide">You decide</button>
+        </div>
+      </form>
+
       <form class="panel ideas" id="ideas-form">
         <label for="topic-input" data-i18n="topic_label">TOPIC FOR IDEAS</label>
         <div class="topic-row">
@@ -155,6 +177,9 @@
         </div>
         <div class="actions">
           <button type="submit" class="btn primary" id="btn-task" data-i18n="btn_task">Give task</button>
+          <button type="submit" class="btn" id="btn-queue" data-i18n="btn_queue" data-i18n-title="btn_queue_title">To the queue</button>
+        </div>
+        <div class="actions">
           <button type="button" class="btn review" id="btn-review" data-i18n="btn_review">Call reviewer</button>
           <button type="button" class="btn warn" id="btn-rework" data-i18n="btn_rework">Send back</button>
           <button type="button" class="btn" id="btn-changes" data-i18n="btn_changes">What changed</button>
@@ -175,6 +200,14 @@
           </label>
           <span class="autopilot-status" id="autopilot-status" aria-live="polite"></span>
         </div>
+        <section class="queue" id="queue" aria-labelledby="queue-title" hidden>
+          <div class="queue-head">
+            <h3 id="queue-title" data-i18n="queue_title">NEXT IN THE QUEUE</h3>
+            <button type="button" class="btn primary" id="btn-queue-start" data-i18n="btn_queue_start">Start next</button>
+          </div>
+          <ol class="queue-list" id="queue-list"></ol>
+          <p class="queue-note" id="queue-note"></p>
+        </section>
         <p class="hint" id="hint"></p>
         <p class="thrown" id="thrown" hidden>
           <span id="thrown-text"></span>
@@ -218,6 +251,12 @@
         <ol class="issues" id="verdict-issues"></ol>
       </section>
 
+      <section class="panel history" id="history" hidden>
+        <h2 data-i18n="history_title">ACCEPTED TASKS</h2>
+        <p class="history-hint" data-i18n="history_hint"></p>
+        <ol class="history-list" id="history-list"></ol>
+      </section>
+
       <section class="panel log">
         <h2 data-i18n="log_title">LOG</h2>
         <ol class="feed" id="feed"></ol>
@@ -259,7 +298,7 @@
   <dialog class="looks changes-dialog" id="changes-dialog" aria-labelledby="changes-title">
     <header class="looks-head">
       <div>
-        <h2 id="changes-title" data-i18n="changes_title">What changed</h2>
+        <h2 id="changes-title">What changed</h2>
         <p id="changes-summary" aria-live="polite"></p>
       </div>
       <button type="button" class="drawer-close" id="changes-close" data-i18n-label="close">✕</button>
@@ -273,6 +312,11 @@
       <p id="changes-question"></p>
       <button type="button" class="btn ghost" id="changes-keep" data-i18n="btn_keep">Keep it</button>
       <button type="button" class="btn danger" id="changes-throw-yes" data-i18n="btn_throw">Throw away</button>
+    </footer>
+    <footer class="looks-foot changes-foot" id="changes-past" hidden>
+      <p id="changes-past-note" aria-live="polite"></p>
+      <button type="button" class="btn danger" id="changes-undo" data-i18n="btn_undo">Undo this task</button>
+      <button type="button" class="btn ok" id="changes-redo" data-i18n="btn_bring_back">Bring it back</button>
     </footer>
   </dialog>
 

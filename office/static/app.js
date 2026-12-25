@@ -29,7 +29,7 @@ const STRINGS = {
     },
     status: {
       idle: "resting", working: "working", reviewing: "reviewing", approved: "approved", rejected: "has notes",
-      thinking: "thinking", ready: "ideas ready", sleeping: "sleeping",
+      thinking: "thinking", ready: "ideas ready", sleeping: "sleeping", asking: "asks you",
     },
     static: {
       connecting: "connecting…",
@@ -49,6 +49,13 @@ const STRINGS = {
       dev_backend_title: "backren: data, APIs, logic",
       dev_frontend_title: "frontren: pages, components, style",
       btn_task: "Give task",
+      btn_queue: "To the queue",
+      btn_queue_title: "It starts by itself when the work before it is accepted",
+      queue_title: "NEXT IN THE QUEUE",
+      btn_queue_start: "Start next",
+      answer_placeholder: "Or answer in your own words",
+      btn_answer: "Answer",
+      btn_decide: "You decide",
       btn_attach: "📎 Attach files",
       btn_projects: "◂ Projects",
       projects_heading: "PROJECTS",
@@ -67,7 +74,10 @@ const STRINGS = {
       btn_throw: "Throw away",
       btn_keep: "Keep it",
       btn_bring_back: "Bring it back",
-      changes_title: "What changed",
+      btn_undo: "Undo this task",
+      history_title: "ACCEPTED TASKS",
+      history_hint: "Open one to see what it changed, or to undo it.",
+      bell: "Notifications and sounds: the office calls you when work is ready, has problems or needs your answer",
       btn_stop: "Stop",
       autopilot_label: "AUTOPILOT",
       rounds_label: "Max rounds",
@@ -104,15 +114,31 @@ const STRINGS = {
       backend: "For example: an API that keeps notes in SQLite, with tests",
       frontend: "For example: a landing page for the timer, phone first",
     },
-    hint_working: (name) => `${name} is working. You can call checkren when the work is ready.`,
+    hint_working: (name) => `${name} is working. The next task can go to the queue meanwhile.`,
+    hint_asking: (name) => `${name} is waiting for your answer: the question is right under the office.`,
     hint_reviewing: "checkren is checking the changes…",
     hint_sent: "The fixes are ready. Call checkren to check them.",
     hint_rework: "There are review notes: send the work back or adjust the task.",
     hint_approved_notes: "Approved with minor notes. Accept it or send it back.",
     hint_approved: "Approved. Press “Accept” to commit the work to git.",
+    hint_approved_next: "Approved. Press “Accept” to commit the work, and the next task in the queue starts.",
     hint_started: "The work is ready. See what changed, call checkren, or accept it as is.",
     thrown: (title) => `“${title}” was thrown away, and the files are as they were before it.`,
+    asks: (name) => `${name} asks`,
+    queue: {
+      up: (title) => `Move up: ${title}`,
+      remove: (title) => `Take out of the queue: ${title}`,
+      paused: "These tasks wait for your word.",
+      manual: "The next one starts when you accept the task before it. With the autopilot on, the office goes through the list by itself and accepts what checkren approves.",
+      pilot: "The office goes through the list by itself: it accepts what checkren approves, and the last task waits for you. Each one is a commit of its own, so any of them can be undone later.",
+    },
+    undone: "undone",
+    bell: {
+      blocked: "The browser blocks this page's notifications, so there will only be sounds. You can allow them next to the page's address.",
+      sounds_only: "This browser can't show notifications from the office, so there will only be sounds.",
+    },
     changes: {
+      title: "What changed",
       loading: "Looking at the files…",
       none: "No file has changed since the task began.",
       summary: (n, added, removed) => `${n} ${n === 1 ? "file" : "files"} since the task began: ${added} lines added, ${removed} removed`,
@@ -122,10 +148,17 @@ const STRINGS = {
       same: "No line changed.",
       more: (n) => `${n} more ${n === 1 ? "line" : "lines"} not shown`,
       sure: "Put every file back to how it was before the task? You can bring the work back until you give the next one.",
+      past_summary: (n, added, removed) => `This task changed ${n} ${n === 1 ? "file" : "files"}: ${added} lines added, ${removed} removed`,
+      past_none: "This task changed no files.",
+      undo: "Undoing takes only this task's changes out of the project, and you can bring them back.",
+      undone: "This task is undone: its changes are not in the project now.",
+      wait_busy: "You can undo it when the agents finish.",
+      wait_task: "To undo it, accept the work in progress or throw it away first.",
     },
     pilot: {
       off: "Work → review → fixes on its own, until approved or the round limit",
       running: (r, max) => (r ? `Round ${r} of ${max}` : "Running"),
+      asking: "Waiting for your answer",
       approved: "Done: approved",
       limit: "Stopped: round limit reached",
       error: "Stopped: an error",
@@ -160,6 +193,8 @@ const STRINGS = {
     hand_off: (name) => `Give to ${name}`,
     hand_other: (name) => `or to ${name}`,
     handed: (name) => `With ${name}`,
+    to_queue: "To the queue",
+    queued: "In the queue",
     preview_looking: "Opening the page in a browser…",
     preview_seen: (page, when) => `${page}, as the office saw it at ${when}`,
     preview_no_browser: "No Chrome or Edge found on this computer, so there is nothing to show the page in.",
@@ -218,7 +253,7 @@ const STRINGS = {
     // Present tense and impersonal forms, so no status guesses anyone's gender.
     status: {
       idle: "отдыхает", working: "работает", reviewing: "проверяет", approved: "одобрено", rejected: "есть замечания",
-      thinking: "думает", ready: "идеи готовы", sleeping: "спит",
+      thinking: "думает", ready: "идеи готовы", sleeping: "спит", asking: "спрашивает",
     },
     static: {
       connecting: "подключаюсь…",
@@ -238,6 +273,13 @@ const STRINGS = {
       dev_backend_title: "backren: данные, API, логика",
       dev_frontend_title: "frontren: страницы, компоненты, стиль",
       btn_task: "Дать задачу",
+      btn_queue: "В очередь",
+      btn_queue_title: "Начнётся сама, когда работа перед ней будет принята",
+      queue_title: "ДАЛЬШЕ В ОЧЕРЕДИ",
+      btn_queue_start: "Начать следующую",
+      answer_placeholder: "Или ответь своими словами",
+      btn_answer: "Ответить",
+      btn_decide: "На твоё усмотрение",
       btn_attach: "📎 Прикрепить файлы",
       btn_projects: "◂ Проекты",
       projects_heading: "ПРОЕКТЫ",
@@ -256,7 +298,10 @@ const STRINGS = {
       btn_throw: "Выбросить",
       btn_keep: "Оставить",
       btn_bring_back: "Вернуть",
-      changes_title: "Что изменилось",
+      btn_undo: "Отменить эту задачу",
+      history_title: "ПРИНЯТЫЕ ЗАДАЧИ",
+      history_hint: "Открой задачу, чтобы увидеть её изменения или отменить её.",
+      bell: "Уведомления и звуки: офис позовёт, когда работа готова, есть проблемы или нужен твой ответ",
       btn_stop: "Стоп",
       autopilot_label: "АВТОПИЛОТ",
       rounds_label: "Раундов, не больше",
@@ -293,15 +338,31 @@ const STRINGS = {
       backend: "Например: API для заметок с хранением в SQLite и тестами",
       frontend: "Например: лендинг для таймера, сначала под телефон",
     },
-    hint_working: (name) => `${name} работает. checkren можно позвать, когда работа будет готова.`,
+    hint_working: (name) => `${name} работает. Следующую задачу пока можно поставить в очередь.`,
+    hint_asking: (name) => `${name} ждёт твоего ответа: вопрос прямо под офисом.`,
     hint_reviewing: "checkren проверяет изменения…",
     hint_sent: "Исправления готовы. Позови checkren, чтобы проверить их.",
     hint_rework: "Есть замечания: отправь на доработку или поправь задачу.",
     hint_approved_notes: "Работа одобрена, но есть мелкие замечания. Можно принять или отправить на доработку.",
     hint_approved: "Работа одобрена. Нажми «Принять», чтобы зафиксировать её в git.",
+    hint_approved_next: "Работа одобрена. Нажми «Принять», и начнётся следующая задача из очереди.",
     hint_started: "Работа готова. Посмотри, что изменилось, позови checkren или прими как есть.",
     thrown: (title) => `«${title}» — работа выброшена, файлы снова такие, как до неё.`,
+    asks: (name) => `${name} спрашивает`,
+    queue: {
+      up: (title) => `Поднять выше: ${title}`,
+      remove: (title) => `Убрать из очереди: ${title}`,
+      paused: "Эти задачи ждут твоей команды.",
+      manual: "Следующая начнётся, когда примешь задачу перед ней. С автопилотом офис идёт по списку сам и принимает всё, что checkren одобряет.",
+      pilot: "Офис идёт по списку сам: принимает всё, что checkren одобряет, а последняя задача ждёт тебя. У каждой свой коммит, поэтому любую можно потом отменить.",
+    },
+    undone: "отменена",
+    bell: {
+      blocked: "Браузер не разрешает этой странице уведомления, поэтому будут только звуки. Разрешить можно рядом с адресом страницы.",
+      sounds_only: "Этот браузер не показывает уведомления офиса, поэтому будут только звуки.",
+    },
     changes: {
+      title: "Что изменилось",
       loading: "Смотрю файлы…",
       none: "С начала задачи ни один файл не изменился.",
       summary: (n, added, removed) => `${n} ${plural(n, "файл", "файла", "файлов")} с начала задачи: строк добавлено ${added}, убрано ${removed}`,
@@ -311,10 +372,17 @@ const STRINGS = {
       same: "Ни одна строка не изменилась.",
       more: (n) => `Ещё ${n} ${plural(n, "строка", "строки", "строк")} не ${plural(n, "показана", "показаны", "показано")}`,
       sure: "Вернуть все файлы к тому, какими они были до задачи? Работу можно будет вернуть, пока не дашь следующую.",
+      past_summary: (n, added, removed) => `Эта задача изменила ${n} ${plural(n, "файл", "файла", "файлов")}: строк добавлено ${added}, убрано ${removed}`,
+      past_none: "Эта задача не изменила ни одного файла.",
+      undo: "Отмена убирает из проекта изменения только этой задачи, и их можно вернуть.",
+      undone: "Эта задача отменена: её изменений сейчас нет в проекте.",
+      wait_busy: "Отменить можно будет, когда агенты закончат.",
+      wait_task: "Чтобы отменить её, сначала прими текущую работу или выбрось её.",
     },
     pilot: {
       off: "Работа → ревью → доработка сами, пока не одобрят или не кончатся раунды",
       running: (r, max) => (r ? `Раунд ${r} из ${max}` : "Работает"),
+      asking: "Ждёт твоего ответа",
       approved: "Готово: одобрено",
       limit: "Стоп: лимит раундов",
       error: "Стоп: ошибка",
@@ -349,6 +417,8 @@ const STRINGS = {
     hand_off: (name) => `Передать ${name}`,
     hand_other: (name) => `или ${name}`,
     handed: (name) => `У ${name}`,
+    to_queue: "В очередь",
+    queued: "В очереди",
     preview_looking: "Открываю страницу в браузере…",
     preview_seen: (page, when) => `${page} — как её увидел офис в ${when}`,
     preview_no_browser: "На этом компьютере не нашлось Chrome или Edge, поэтому показать страницу не в чем.",
@@ -386,8 +456,10 @@ const LOG_KEEP = 500;
 const AGENTS = ["backend", "frontend", "reviewer", "ideator"];
 const DEVELOPERS = ["backend", "frontend"];
 const DEVELOPER_KEY = "rens-office-developer";
+const BELL_KEY = "rens-office-bell";
 
 let state = null;
+let newest = 0; // the number of the newest state shown (`order` in core.py)
 let lang = "en";
 const log = []; // every entry the server sent, for the drawer's per-agent activity
 let drawerAgent = null;
@@ -495,6 +567,10 @@ function setBubble(agent, text) {
 }
 
 function render(s) {
+  if (s !== state) {
+    if (s.order < newest) return; // it was overtaken: the page already shows what came after it
+    newest = s.order || 0; // the list of projects has none
+  }
   state = s;
   if (s.lang && s.lang !== lang) applyLanguage(s.lang);
   renderLimits(s.limits, s.limits_checking);
@@ -529,24 +605,26 @@ function render(s) {
   const reviewing = s.agents.reviewer.status === "reviewing";
   const busy = working || reviewing;
   const started = s.task !== null;
+  const asking = Boolean(s.question);
   const fresh = Boolean(s.verdict && !s.verdict.sent);
   const needsRework = fresh && !s.verdict.approved;
   const hasIssues = fresh && s.verdict.issues.length > 0;
 
   $("btn-task").disabled = busy || looking(taskDeveloper);
-  $("btn-review").disabled = busy || !started;
+  $("btn-review").disabled = busy || !started || asking;
   $("btn-rework").disabled = busy || looking(ownerOf(s)) || !(needsRework || hasIssues);
   $("btn-accept").disabled = busy || !started;
   $("btn-changes").disabled = !started;
-  $("btn-stop").disabled = !working;
+  $("btn-stop").disabled = !busy;
 
   let hint = "";
   if (working) hint = t.hint_working(t.names[workingDev]);
   else if (reviewing) hint = t.hint_reviewing;
+  else if (asking) hint = t.hint_asking(t.names[s.question.agent]);
   else if (s.verdict?.sent) hint = t.hint_sent;
   else if (needsRework) hint = t.hint_rework;
   else if (s.verdict?.approved && hasIssues) hint = t.hint_approved_notes;
-  else if (s.verdict?.approved) hint = t.hint_approved;
+  else if (s.verdict?.approved) hint = s.queue.length ? t.hint_approved_next : t.hint_approved;
   else if (started) hint = t.hint_started;
   $("hint").textContent = hint;
   $("hint").hidden = !hint && Boolean(s.thrown);
@@ -556,7 +634,10 @@ function render(s) {
   $("btn-bring-back").disabled = busy;
   stepChanges(busy, started);
 
-  renderAutopilot(s.autopilot);
+  renderQuestion(s.question, busy || (asking && looking(s.question.agent)));
+  renderQueue(s, busy);
+  renderHistory(s.history);
+  renderAutopilot(s.autopilot, asking);
   renderIdeas(s, busy);
   renderStyles(s, busy);
   renderChecks(s.pending_checks);
@@ -644,7 +725,7 @@ async function projectAction(path, body = {}) {
   if (await post(path, body)) reloadPage();
 }
 
-function renderAutopilot(pilot) {
+function renderAutopilot(pilot, asking) {
   if (!pilot) return;
   const t = S().pilot;
   const box = $("autopilot");
@@ -652,8 +733,140 @@ function renderAutopilot(pilot) {
   box.dataset.state = stateName;
   $("autopilot-toggle").checked = pilot.enabled;
   $("autopilot-rounds").value = String(pilot.max_rounds);
-  $("autopilot-status").textContent =
-    stateName === "running" ? t.running(pilot.round, pilot.max_rounds) : t[stateName];
+  $("autopilot-status").textContent = stateName !== "running" ? t[stateName]
+    : asking ? t.asking : t.running(pilot.round, pilot.max_rounds);
+}
+
+// ---------- a developer's question ----------
+
+let questionKey = "";
+
+// The question a developer stopped to ask, the answers it offers, and room for another one.
+function renderQuestion(question, busy) {
+  const box = $("question");
+  box.hidden = !question;
+  // Rebuilt only for another question, so an answer being typed stays.
+  const key = question ? JSON.stringify([lang, question]) : "";
+  if (key !== questionKey) {
+    if (JSON.parse(questionKey || "[]")[1]?.id !== question?.id) $("question-input").value = "";
+    questionKey = key;
+    if (question) buildQuestion(question);
+  }
+  box.querySelectorAll("button").forEach((button) => (button.disabled = busy));
+}
+
+function buildQuestion(question) {
+  const t = S();
+  $("question").dataset.agent = question.agent;
+  $("question-title").textContent = t.asks(t.names[question.agent]);
+  richText($("question-text"), question.text);
+  window.OfficeScene?.drawPortrait($("question-portrait"), question.agent);
+  $("question-options").replaceChildren(...question.options.map((option) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "option";
+    const label = document.createElement("strong");
+    richText(label, option.label);
+    button.append(label);
+    if (option.about) {
+      const about = document.createElement("span");
+      richText(about, option.about);
+      button.append(about);
+    }
+    button.addEventListener("click", () => sendAnswer(option.about ? `${option.label}: ${option.about}` : option.label));
+    li.append(button);
+    return li;
+  }));
+}
+
+function sendAnswer(text) {
+  return post("/api/answer", { id: state.question?.id, text });
+}
+
+// ---------- the queue ----------
+
+let queueKey = "";
+
+function renderQueue(s, busy) {
+  const t = S().queue;
+  const waiting = s.queue.length > 0;
+  $("queue").hidden = !waiting;
+  // It waits for the user's word when a project opens with tasks in it, or after work was thrown away.
+  const paused = !s.queue_on && s.task === null && !busy;
+  $("btn-queue-start").hidden = !paused;
+  $("queue-note").textContent = paused ? t.paused : s.autopilot.enabled ? t.pilot : t.manual;
+
+  const key = JSON.stringify([lang, s.queue]);
+  if (key === queueKey) return;
+  queueKey = key;
+  const list = $("queue-list");
+  // The list is built anew, so the button in use gets the focus back, or its neighbor if its task left.
+  const { task, action } = list.contains(document.activeElement) ? document.activeElement.dataset : {};
+  const place = [...list.children].findIndex((li) => li.dataset.task === task);
+  list.replaceChildren(...s.queue.map((item, index) => queueItem(item, index)));
+  if (!task) return;
+  const row = [...list.children].find((li) => li.dataset.task === task) || list.children[Math.min(place, s.queue.length - 1)];
+  const buttons = row ? [...row.querySelectorAll("button:not([hidden])")] : [];
+  (buttons.find((button) => button.dataset.action === action) || buttons[0] || $("task-input")).focus();
+}
+
+function queueItem(item, index) {
+  const t = S();
+  const li = document.createElement("li");
+  li.dataset.task = item.id;
+  const who = document.createElement("span");
+  who.className = "dev-tag";
+  who.dataset.developer = item.developer;
+  who.textContent = t.names[item.developer];
+  const title = document.createElement("span");
+  title.className = "queue-task";
+  title.textContent = item.title;
+  title.title = item.text;
+  const button = (action, sign, label) => {
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "queue-button";
+    el.dataset.task = item.id;
+    el.dataset.action = action;
+    el.textContent = sign;
+    el.title = label;
+    el.setAttribute("aria-label", label);
+    el.addEventListener("click", () => post(`/api/queue/${action}`, { id: item.id }));
+    return el;
+  };
+  const up = button("up", "↑", t.queue.up(item.title));
+  up.hidden = index === 0;
+  li.append(who, title, up, button("remove", "✕", t.queue.remove(item.title)));
+  return li;
+}
+
+// ---------- the accepted tasks ----------
+
+let historyKey = "";
+
+function renderHistory(history) {
+  $("history").hidden = !history.length;
+  const key = JSON.stringify([lang, history]);
+  if (key === historyKey) return;
+  historyKey = key;
+  const t = S();
+  $("history-list").replaceChildren(...[...history].reverse().map((done) => {
+    const li = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "past";
+    button.dataset.undone = String(Boolean(done.undone));
+    const title = document.createElement("strong");
+    title.textContent = done.title;
+    const info = document.createElement("span");
+    const when = new Date(done.time * 1000).toLocaleString(lang, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    info.textContent = [t.names[done.by], when, done.undone && t.undone].filter(Boolean).join(" · ");
+    button.append(title, info);
+    button.addEventListener("click", () => openChanges(done.commit));
+    li.append(button);
+    return li;
+  }));
 }
 
 let ideasKey = "";
@@ -667,61 +880,85 @@ function renderIdeas(s, busy) {
 
   const list = $("idea-cards");
   // Rebuild only when the ideas change, so open briefs stay open between updates.
-  const key = JSON.stringify([lang, s.ideas]);
+  const waiting = s.queue.map((item) => item.idea).filter(Boolean);
+  const key = JSON.stringify([lang, s.ideas, waiting]);
   if (key !== ideasKey) {
     const titles = (ideas) => (ideas || []).map((i) => i.title).join("\n");
     const sameIdeas = ideasKey && titles(JSON.parse(ideasKey)[1]) === titles(s.ideas);
     const open = sameIdeas ? [...list.querySelectorAll("details")].map((d) => d.open) : [];
     ideasKey = key;
-    list.replaceChildren(...(s.ideas || []).map((idea, index) => ideaCard(idea, index, t)));
+    list.replaceChildren(...(s.ideas || []).map((idea, index) => ideaCard(idea, index, t, waiting.includes(idea.title))));
     // A handed-off idea changes the list, but the briefs someone opened stay open.
     list.querySelectorAll("details").forEach((d, i) => (d.open = Boolean(open[i])));
   }
   list.querySelectorAll(".idea-handoff").forEach((button) => {
     const idea = s.ideas[Number(button.dataset.index)];
-    button.disabled = busy || idea.handed || s.agents[button.dataset.developer]?.status === "thinking";
+    const later = button.dataset.later === "true";
+    button.disabled = idea.handed || (!later && (busy || s.agents[button.dataset.developer]?.status === "thinking"));
+    if (later) button.hidden = !busy && s.task === null && !s.queue.length; // with nothing to wait for, it can just start
   });
 }
 
 // ---------- what the agents changed ----------
 
 let changes = null; // the files as the server last listed them; null while they load
+let changesOf = null; // the commit of the accepted task on show; null for the work in progress
 let changesBusy = false;
 
-async function openChanges() {
+async function openChanges(commit = null) {
+  changesOf = commit;
   askToThrow(false);
   $("changes-dialog").showModal();
   await loadChanges();
 }
 
 async function loadChanges() {
+  const asked = changesOf;
   changes = null;
   renderChanges();
+  let files = null;
+  let problem = "";
   try {
-    const res = await fetch("/api/changes");
+    const res = await fetch(asked ? `/api/changes?commit=${encodeURIComponent(asked)}` : "/api/changes");
     const data = await res.json();
-    if (res.ok) changes = data.files;
-    else $("changes-summary").textContent = data.error || S().error_status(res.status);
+    if (res.ok) files = data.files;
+    else problem = data.error || S().error_status(res.status);
   } catch {
-    $("changes-summary").textContent = S().no_connection;
+    problem = S().no_connection;
   }
+  if (asked !== changesOf) return; // another task's window was opened meanwhile
+  changes = files;
   if (changes) renderChanges();
+  else $("changes-summary").textContent = problem;
 }
 
 // The open window keeps up with the office: read again when an agent finishes, closed once the
-// work is accepted or thrown away.
+// work is accepted or thrown away. What an accepted task changed stays the same.
 function stepChanges(busy, started) {
   const dialog = $("changes-dialog");
   const finished = changesBusy && !busy;
   changesBusy = busy;
   for (const id of ["changes-accept", "changes-throw", "changes-throw-yes"]) $(id).disabled = busy || !started;
   if (!dialog.open) return;
-  if (!started) dialog.close();
+  if (changesOf) stepPast(busy, started);
+  else if (!started) dialog.close();
   else if (finished) loadChanges();
 }
 
+// Undoing the accepted task on show, or bringing it back, when the office has nothing in hand.
+function stepPast(busy, started) {
+  const t = S().changes;
+  const undone = Boolean(state.history.find((done) => done.commit === changesOf)?.undone);
+  $("changes-past-note").textContent = busy ? t.wait_busy : started ? t.wait_task : undone ? t.undone : t.undo;
+  for (const [id, shown] of [["changes-undo", !undone], ["changes-redo", undone]]) {
+    $(id).hidden = !shown;
+    $(id).disabled = busy || started;
+  }
+}
+
 function askToThrow(asking) {
-  $("changes-foot").hidden = asking;
+  $("changes-past").hidden = !changesOf;
+  $("changes-foot").hidden = asking || Boolean(changesOf);
   $("changes-sure").hidden = !asking;
   $("changes-question").textContent = S().changes.sure;
   if (asking) $("changes-keep").focus();
@@ -732,9 +969,12 @@ const OPEN_CHANGES_LINES = 120; // a change this small is shown whole at once
 function renderChanges() {
   const t = S().changes;
   const total = (key) => changes.reduce((sum, file) => sum + file[key], 0);
+  const [summary, none] = changesOf ? [t.past_summary, t.past_none] : [t.summary, t.none];
+  $("changes-title").textContent = state.history.find((done) => done.commit === changesOf)?.title || t.title;
   $("changes-question").textContent = t.sure;
+  if (changesOf) stepPast(changesBusy, state.task !== null);
   $("changes-summary").textContent = !changes ? t.loading
-    : changes.length ? t.summary(changes.length, total("added"), total("removed")) : t.none;
+    : changes.length ? summary(changes.length, total("added"), total("removed")) : none;
   const small = changes && changes.reduce((sum, file) => sum + file.lines.length, 0) <= OPEN_CHANGES_LINES;
   $("changes-files").replaceChildren(...(changes || []).map((file) => changedFile(file, small || changes.length === 1)));
 }
@@ -1053,7 +1293,7 @@ function handoffButton(index, title, developer, label, className) {
   return button;
 }
 
-function ideaCard(idea, index, t) {
+function ideaCard(idea, index, t, queued) {
   const li = document.createElement("li");
   li.className = "idea";
   li.dataset.recommended = String(idea.recommended);
@@ -1109,11 +1349,15 @@ function ideaCard(idea, index, t) {
   const actions = document.createElement("div");
   actions.className = "idea-actions";
   if (idea.handed) {
-    actions.append(handoffButton(index, idea.title, developer, `✓ ${t.handed(t.names[developer])}`, "main"));
+    const label = queued ? t.queued : t.handed(t.names[developer]);
+    actions.append(handoffButton(index, idea.title, developer, `✓ ${label}`, "main"));
   } else {
+    const later = handoffButton(index, idea.title, developer, t.to_queue, "other");
+    later.dataset.later = "true";
     actions.append(
       handoffButton(index, idea.title, developer, t.hand_off(t.names[developer]), "main"),
       handoffButton(index, idea.title, other, t.hand_other(t.names[other]), "ghost other"),
+      later,
     );
   }
 
@@ -1560,7 +1804,7 @@ function toast(message) {
   el.textContent = message;
   el.hidden = false;
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => (el.hidden = true), 4000);
+  toast.timer = setTimeout(() => (el.hidden = true), Math.max(4000, message.length * 60)); // time to read it
 }
 
 async function post(path, body = {}) {
@@ -1590,6 +1834,7 @@ function connect() {
   events.onopen = () => {
     conn.dataset.state = "online";
     conn.textContent = S().online;
+    newest = 0; // the office may have been started again, and counts from the beginning
     // The server replays the recent log on every (re)connect.
     log.length = 0;
     $("feed").replaceChildren();
@@ -1604,8 +1849,150 @@ function connect() {
     const event = JSON.parse(msg.data);
     if (event.type === "state") render(event.state);
     else if (event.type === "log") addLog(event.entry);
+    else if (event.type === "notice") ring(event);
     else if (event.type === "reload") reloadPage();
   };
+}
+
+// ---------- calling the user ----------
+
+// The server says when the office starts waiting for the user (`_notice` in core.py). The tab's title
+// always shows it; with the bell on, the page also plays a short tune and sends a notification.
+let bell = false;
+let audio = null;
+let shown = null; // the notification on the screen
+
+const PAGE_TITLE = document.title;
+const MARKS = { done: "✓", problem: "!", question: "?" };
+// On one voice, like an old console: [pitch in Hz, when it starts, how long it lasts, in seconds].
+const TUNES = {
+  done: [[523, 0, 0.1], [659, 0.1, 0.1], [784, 0.2, 0.1], [1047, 0.3, 0.3]],
+  problem: [[392, 0, 0.16], [294, 0.18, 0.34]],
+  question: [[587, 0, 0.12], [587, 0.16, 0.12], [880, 0.32, 0.26]],
+};
+
+const pause = (ms, value) => new Promise((resolve) => setTimeout(resolve, ms, value));
+const watching = () => !document.hidden && document.hasFocus();
+
+function setBell(on) {
+  bell = on;
+  $("btn-bell").setAttribute("aria-pressed", String(on));
+}
+
+// Browsers keep a page silent until someone clicks in it, so the first click wakes the sound.
+function wakeSound() {
+  const Context = window.AudioContext || window.webkitAudioContext;
+  if (!bell || audio || !Context) return;
+  audio = new Context();
+  audio.resume().then(restSound, () => {});
+}
+
+// Open sound keeps a computer awake, so it closes again a moment after the last tune.
+function restSound() {
+  clearTimeout(restSound.timer);
+  restSound.timer = setTimeout(() => audio.suspend(), 2000);
+}
+
+// Plays a tune, and says whether it could be heard.
+async function play(kind) {
+  if (!audio) return false;
+  clearTimeout(restSound.timer);
+  // A tune that can't start now must not come out later, at some unrelated click.
+  if (!await Promise.race([audio.resume().then(() => true, () => false), pause(700, false)])) return false;
+  const volume = audio.createGain();
+  volume.gain.value = 0.07;
+  volume.connect(audio.destination);
+  for (const [pitch, at, length] of TUNES[kind]) {
+    const start = audio.currentTime + 0.03 + at;
+    const voice = audio.createOscillator();
+    const fade = audio.createGain();
+    voice.type = "square";
+    voice.frequency.value = pitch;
+    fade.gain.setValueAtTime(1, start);
+    fade.gain.exponentialRampToValueAtTime(0.01, start + length);
+    voice.connect(fade).connect(volume);
+    voice.start(start);
+    voice.stop(start + length);
+  }
+  restSound();
+  return true;
+}
+
+async function ring(notice) {
+  if (!watching()) document.title = `${MARKS[notice.kind]} ${PAGE_TITLE}`;
+  if (!bell) return;
+  if (!navigator.locks) {
+    await call(notice);
+    return;
+  }
+  // Every start of the office opens a tab, and one of them is enough to ring: the one being watched,
+  // which asks first, or else whichever comes first.
+  if (!watching()) await pause(200);
+  await navigator.locks.request(`rens-office ${notice.kind} ${notice.text}`, { ifAvailable: true }, async (lock) => {
+    if (!lock) return;
+    await call(notice);
+    await pause(3000);
+  });
+}
+
+async function call(notice) {
+  const heard = await play(notice.kind);
+  if (watching() || window.Notification?.permission !== "granted") return;
+  const project = state?.project?.name;
+  try {
+    shown = new Notification(project ? `${PAGE_TITLE} · ${project}` : PAGE_TITLE, {
+      body: notice.text, icon: face(notice.agent), tag: "rens-office", renotify: true, silent: heard,
+    });
+    shown.addEventListener("click", () => window.focus());
+  } catch {
+    // Browsers on phones have the permission but show nothing sent this way.
+  }
+}
+
+// The agent's portrait as a picture for the notification.
+function face(agent) {
+  if (!AGENTS.includes(agent) || !window.OfficeScene) return undefined;
+  const small = document.createElement("canvas");
+  window.OfficeScene.drawPortrait(small, agent);
+  const big = document.createElement("canvas");
+  big.width = big.height = 160;
+  const c = big.getContext("2d");
+  c.imageSmoothingEnabled = false;
+  c.drawImage(small, 0, 0, big.width, big.height);
+  return big.toDataURL();
+}
+
+// The user is back: nothing calls any more.
+function answerCall() {
+  if (!watching()) return;
+  document.title = PAGE_TITLE;
+  shown?.close();
+  shown = null;
+}
+
+window.addEventListener("focus", answerCall);
+document.addEventListener("visibilitychange", answerCall);
+document.addEventListener("click", wakeSound);
+
+$("btn-bell").addEventListener("click", async () => {
+  setBell(!bell);
+  try {
+    localStorage.setItem(BELL_KEY, bell ? "on" : "off");
+  } catch {
+    // storage can be unavailable (private mode); the bell still works for this visit
+  }
+  if (!bell) return;
+  wakeSound();
+  play("done"); // so it is clear what the office sounds like
+  const t = S().bell;
+  if (!window.Notification) toast(t.sounds_only);
+  else if (Notification.permission === "denied" || (await Notification.requestPermission()) === "denied") toast(t.blocked);
+});
+
+try {
+  setBell(localStorage.getItem(BELL_KEY) === "on");
+} catch {
+  // private mode: the bell starts off
 }
 
 // ---------- wiring ----------
@@ -1621,7 +2008,9 @@ $("task-form").addEventListener("submit", async (e) => {
     input.focus();
     return;
   }
-  if (await post("/api/task", { text: input.value, developer: taskDeveloper, files: attached.task })) {
+  // Ctrl+Enter sends the form while the agents work too; then the task waits in the queue.
+  const path = $("btn-task").disabled || e.submitter === $("btn-queue") ? "/api/queue" : "/api/task";
+  if (await post(path, { text: input.value, developer: taskDeveloper, files: attached.task })) {
     input.value = "";
     clearFiles("task");
   }
@@ -1629,19 +2018,33 @@ $("task-form").addEventListener("submit", async (e) => {
 $("task-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("task-form").requestSubmit();
 });
+$("btn-queue-start").addEventListener("click", () => post("/api/queue/start"));
+$("question").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const input = $("question-input");
+  if (input.value.trim()) sendAnswer(input.value);
+  else input.focus();
+});
+$("btn-decide").addEventListener("click", () => sendAnswer(""));
 $("btn-review").addEventListener("click", () => post("/api/review"));
 $("btn-rework").addEventListener("click", () => post("/api/rework"));
 $("btn-accept").addEventListener("click", () => post("/api/accept"));
-$("btn-changes").addEventListener("click", openChanges);
+$("btn-changes").addEventListener("click", () => openChanges());
 $("changes-close").addEventListener("click", () => $("changes-dialog").close());
 $("changes-accept").addEventListener("click", () => post("/api/accept"));
 $("changes-throw").addEventListener("click", () => askToThrow(true));
 $("changes-keep").addEventListener("click", () => askToThrow(false));
 $("changes-throw-yes").addEventListener("click", () => post("/api/throw-away"));
 $("btn-bring-back").addEventListener("click", () => post("/api/bring-back"));
+for (const [id, path] of [["changes-undo", "/api/undo"], ["changes-redo", "/api/redo"]]) {
+  $(id).addEventListener("click", () => {
+    $(id).disabled = true; // git takes a moment; the office's answer switches the buttons
+    post(path, { commit: changesOf });
+  });
+}
 $("btn-stop").addEventListener("click", () => {
   const working = DEVELOPERS.find((dev) => state?.agents[dev]?.status === "working");
-  if (working) post("/api/stop", { agent: working });
+  post("/api/stop", { agent: working || "reviewer" });
 });
 $("limits").addEventListener("click", () => post("/api/limits"));
 
@@ -1659,7 +2062,8 @@ $("btn-ideas-stop").addEventListener("click", () => post("/api/stop", { agent: "
 $("idea-cards").addEventListener("click", (e) => {
   const button = e.target.closest(".idea-handoff");
   if (button && !button.disabled) {
-    post("/api/handoff", { index: Number(button.dataset.index), developer: button.dataset.developer });
+    const { index, developer, later } = button.dataset;
+    post("/api/handoff", { index: Number(index), developer, later: later === "true" });
   }
 });
 

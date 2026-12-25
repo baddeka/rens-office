@@ -17,7 +17,8 @@
 
 You give the office a topic. **idearen** suggests a few things worth building, **frontren** or
 **backren** builds the one you pick, and **checkren** reviews it and sends it back until it's right.
-You watch all of it happen at their desks, and nothing gets committed until you accept it.
+You watch all of it happen at their desks, and the last word is yours: look at every changed line,
+throw work away, or undo a task you accepted last week.
 
 It runs on your own computer, through [Claude Code](https://code.claude.com) and the subscription you
 already have (Pro or Max). No API key, no server, no account anywhere else.
@@ -79,8 +80,8 @@ Nice to have, not required:
    committed to git and the next task starts from there. Throw it away, and the files go back to how
    they were before the task; you can bring the work back until you give the next one.
 
-Turn on **Autopilot** and steps 2 to 4 run by themselves, up to a number of rounds you choose.
-Accepting always stays with you.
+Turn on **Autopilot** and steps 2 to 4 run by themselves, up to a number of rounds you choose. The
+result waits for you to accept it, unless more tasks are in the queue.
 
 ## The team
 
@@ -101,6 +102,26 @@ Skills are plain `SKILL.md` files in `office/skills/`, loaded only into that age
 folder in and the agent picks it up.
 
 ## More things it does
+
+**A list for the night.** Put a few tasks in the queue, and each one starts when you accept the one
+before it. With Autopilot on, the office works through the whole list by itself: it accepts what
+checkren approves, one commit per task, and leaves the last one for you. If checkren isn't satisfied
+within the rounds you allow, the list stops there and waits. Keep the computer awake.
+
+![The queue: three tasks waiting while backren works, with Autopilot on](docs/queue.png)
+
+**Questions instead of guesses.** When a task could mean clearly different things, the developer
+raises a hand and asks, with a few answers to pick from. Click one, write your own, or leave the choice
+to them. With Autopilot on they don't ask: they choose, and tell you what they chose.
+
+![backren raises a hand: a question with three answers to pick from](docs/question.png)
+
+**Undo any task.** Accepted tasks stay in a list. Open one to see what it changed, and undo it if it
+turned out wrong: only its own changes go, the tasks after it stay, and you can bring it back. When
+later work has changed the same lines, the office says so and leaves the files as they are.
+
+**It calls you.** Press the bell at the top, and the office plays a short tune and shows a desktop
+notification when work is ready, runs into a problem, or waits for your answer.
 
 **Styles before building.** Tell frontren what the product is (and attach screenshots you like, if
 you have them), and it proposes three distinct directions with a palette, fonts and a little preview.
@@ -146,6 +167,8 @@ The header shows how much of your 5-hour and weekly limits is used.
 - Agents run without the MCP servers you've set up elsewhere, so their tool lists don't eat the
   context.
 - When a project is reopened, the agents get a short summary instead of resuming a long conversation.
+- If the 5-hour limit runs out halfway, the agent waits for it to reset and goes on from the same place
+  (this needs a recent Claude Code; Stop ends the wait).
 
 ## Safety
 
@@ -155,8 +178,8 @@ text from the internet; with Autopilot on, a brief reaches a developer before yo
 
 The office listens only on `127.0.0.1` and refuses requests from other sites. It never pushes, and it
 commits every file git doesn't ignore, so keep secrets like `.env` in `.gitignore`. Work you throw
-away stays in that project's git under `refs/rens-office/`, off your branches, where a normal
-`git push` doesn't send it.
+away, and a copy of every task you accept, stay in that project's git under `refs/rens-office/`, off
+your branches, where a normal `git push` doesn't send them.
 
 Updates come only as tagged releases, never straight from `main`, and only after you've seen what
 changed and said yes. `RENS_OFFICE_UPDATE=no` turns the check off, `=yes` skips the question. To

@@ -16,6 +16,7 @@ from .designer import (
     style_request,
 )
 from .memory import write_file
+from .team import NAMES
 
 
 class Styles:
@@ -45,6 +46,7 @@ class Styles:
                 persist_session=False,
                 plugin_dirs=self._plugin_dirs["frontend"],
                 mcp_tools=figma_tools(brief, self.task),
+                patient=True,
             )
             if self._closed:
                 run.stop()
@@ -72,7 +74,7 @@ class Styles:
             except OSError as e:  # say, the file is open in an editor that locks it (Windows)
                 raise ValueError(self._t("design_not_saved", error=e.strerror or e)) from None
             self.styles["chosen"] = n
-            if self.agents["frontend"]["status"] != "thinking":
+            if self.agents["frontend"]["status"] == "idle":
                 self._phrase("frontend", "style_chosen", name=shorten(direction["name"], 40))
         self._log_entry("user", "style", self._t("log_style_chosen", name=direction["name"]))
         self._emit_state()
@@ -89,6 +91,8 @@ class Styles:
             with self._lock:
                 self.agents["frontend"]["skill"] = None
             self._announce("frontend", "stopped" if stopped else "went_wrong", "idle")
+            if not stopped:
+                self._notice("problem", "frontend", "notice_failed", name=NAMES["frontend"], error=e)
         else:
             with self._lock:
                 self.styles = {"brief": brief, "directions": directions, "recommended": best, "chosen": None}
@@ -97,10 +101,14 @@ class Styles:
             names = "; ".join(d["name"] for d in directions)
             self._log_entry("frontend", "styles", self._t("log_styles_ready", n=len(directions), names=names))
             self._announce("frontend", "styles_ready", "idle", n=len(directions))
+            self._notice("done", "frontend", "notice_styles", n=len(directions))
         finally:
             with self._lock:
                 if desk.run is run:
                     desk.run = None
-        # The autopilot may have waited for frontren: notes to send back, or an idea to hand over.
-        self._autopilot_step()
+                if self.question and self.question["agent"] == "frontend":
+                    self._show_question()  # a style to choose may be just what it asked about
+        self._emit_state()
+        # The office may have waited for frontren: notes to send back, a task in the queue, or an idea.
+        self._queue_step()
         self._autopilot_handoff()

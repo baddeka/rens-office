@@ -18,6 +18,13 @@ from .processes import end_tree, kill_tree
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", "claude")
 # How long an abandoned run gets to exit after SIGTERM before it is killed outright.
 STOP_GRACE_SECONDS = 10
+# What makes a run patient: Claude Code waits for a used-up session limit to reset, and keeps asking
+# while Claude is overloaded, instead of failing. A limit that takes longer than six hours to reset,
+# like most of a week's, still ends the run at once.
+PATIENCE = {
+    "CLAUDE_CODE_RETRY_WATCHDOG": "1",
+    "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": str(6 * 60 * 60 * 1000),
+}
 
 
 class ClaudeCodeError(Exception):
@@ -60,9 +67,11 @@ class ClaudeCodeRun:
         plugin_dirs: list[Path] | None = None,
         mcp_tools: list[str] | None = None,
         claude_bin: str | None = None,
+        patient: bool = False,
     ):
         self.prompt = prompt
         self.cwd = cwd
+        self.patient = patient
         self.claude_bin = claude_bin or CLAUDE_BIN
         self._proc: subprocess.Popen | None = None
         self._lock = threading.Lock()
@@ -118,6 +127,8 @@ class ClaudeCodeRun:
                 # Claude Code speaks UTF-8 whatever the system's locale is (cp1251 on a Russian Windows).
                 encoding="utf-8",
                 errors="replace",
+                # The user's own settings for this come first.
+                env={**PATIENCE, **os.environ} if self.patient else None,
                 start_new_session=True,
             )
         proc = self._proc
