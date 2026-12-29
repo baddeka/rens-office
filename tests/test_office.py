@@ -30,6 +30,7 @@ def fake_claude(tmp_path, monkeypatch):
     launcher.chmod(0o755)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setattr(claude_code, "CLAUDE_BIN", str(launcher))
+    monkeypatch.setenv("CLAUDE_BIN", str(launcher))
     monkeypatch.setenv("FAKE_CLAUDE_LOG", str(log))
 
     def calls():

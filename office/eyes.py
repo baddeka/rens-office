@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 from reviewer import clean_json
-from reviewer.processes import kill_tree
+from reviewer.processes import kill_tree, over, start
 
 from .preview import serve
 
@@ -411,12 +411,8 @@ class _Chrome:
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             args.insert(1, "--no-sandbox")  # the browser refuses to start as root with its sandbox on
         try:
-            self._proc = subprocess.Popen(
-                args,
-                stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                start_new_session=True,
+            self._proc = start(
+                args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             if on_browser:
                 on_browser(self._proc)
@@ -496,6 +492,7 @@ class _Chrome:
                 self._proc.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 pass
+            over(self._proc)
         for _ in range(5):  # Windows lets go of the profile's files a moment after the browser ends
             shutil.rmtree(self._profile, ignore_errors=True)
             if not os.path.exists(self._profile):

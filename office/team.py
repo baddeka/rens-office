@@ -45,6 +45,7 @@ should build.
 The folder .rens-office/ is the office's own: use only the files a request names in it. Leave no other \
 git repository inside the project: when you clone something into it, delete the clone's .git folder, or \
 its files are never reviewed or committed.
+A server or any other program you start ends when you finish: say how to start it, not that it runs.
 Each request ends with the language to reply in; use it for every message to the user. \
 When you finish, say in two or three sentences what you did and how to run or test it.
 """,
@@ -77,6 +78,7 @@ step shows its built page, so build it before you finish. Apart from that tool a
 names, the folder .rens-office/ is the office's own. Leave no other git repository inside the project: \
 when you clone something into it, delete the clone's .git folder, or its files are never reviewed or \
 committed.
+A server or any other program you start ends when you finish: say how to start it, not that it runs.
 Each request ends with the language to reply in; use it for every message to the user. \
 When you finish, say in two or three sentences what you did and how to see it.
 """,

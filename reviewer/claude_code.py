@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import clean_json
-from .processes import end_tree, kill_tree
+from .processes import end_tree, kill_tree, over, start
 
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", "claude")
 # How long an abandoned run gets to exit after SIGTERM before it is killed outright.
@@ -26,6 +26,10 @@ PATIENCE = {
     "CLAUDE_CODE_RETRY_WATCHDOG": "1",
     "CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS": str(6 * 60 * 60 * 1000),
 }
+# Claude Code ends a run only when the agent's background commands have ended, and a server never does:
+# an agent that forgot about one would keep its desk, and the queue behind it, until Stop. Without
+# them the agent starts a server from the shell, and start() sees to it that it ends with the run.
+NO_BACKGROUND = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 class ClaudeCodeError(Exception):
@@ -117,9 +121,8 @@ class ClaudeCodeRun:
         with self._lock:
             if self._stopped:
                 raise ClaudeCodeStopped()
-            # stderr joins stdout so neither pipe can fill up while the other is read; its own
-            # session lets stop() end the commands Claude Code started, not just Claude Code.
-            self._proc = subprocess.Popen(
+            # stderr joins stdout so neither pipe can fill up while the other is read.
+            self._proc = start(
                 [binary, *self.args],
                 cwd=self.cwd,
                 stdin=subprocess.PIPE,
@@ -128,11 +131,23 @@ class ClaudeCodeRun:
                 # Claude Code speaks UTF-8 whatever the system's locale is (cp1251 on a Russian Windows).
                 encoding="utf-8",
                 errors="replace",
-                # The user's own settings for this come first.
-                env={**PATIENCE, **os.environ} if self.patient else None,
-                start_new_session=True,
+                # The user's own settings for patience come first.
+                env={**(PATIENCE if self.patient else {}), **os.environ, **NO_BACKGROUND},
             )
-        proc = self._proc
+        ender = threading.Thread(target=self._end_leftovers, daemon=True)
+        ender.start()
+        try:
+            return self._follow(self._proc, on_event)
+        finally:
+            ender.join()
+
+    def _end_leftovers(self) -> None:
+        """Ends what the agent left running once Claude Code has ended. Not after the output is read
+        to its end: something left running may hold it open, and the run would never be over."""
+        self._proc.wait()
+        over(self._proc)
+
+    def _follow(self, proc: subprocess.Popen, on_event: Callable[[dict], None] | None) -> RunResult:
         assert proc.stdin and proc.stdout
         # The prompt goes through stdin so large diffs never hit argv limits. A thread writes it,
         # so a prompt bigger than the pipe buffer can't block while output waits to be read.

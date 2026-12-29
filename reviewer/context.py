@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .processes import kill_tree
+from .processes import kill_tree, over, start
 
 # Git's well-known empty tree: diffing against it shows every file as added.
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
@@ -184,9 +184,8 @@ def run_check(
     on_start: Callable[[subprocess.Popen], None] | None = None,
 ) -> CheckResult:
     """Runs one check. `on_start` receives the process as soon as it exists, so it can be ended early."""
-    # stderr goes into stdout so the output reads in the order it was printed. Its own session
-    # lets a timeout end everything the command started, not just the shell.
-    proc = subprocess.Popen(
+    # stderr goes into stdout so the output reads in the order it was printed.
+    proc = start(
         command,
         shell=True,
         cwd=repo,
@@ -194,7 +193,6 @@ def run_check(
         stderr=subprocess.STDOUT,
         encoding="utf-8",
         errors="replace",
-        start_new_session=True,
     )
     deadline = time.monotonic() + timeout
     try:
@@ -222,6 +220,8 @@ def run_check(
         kill_tree(proc, force=True)
         proc.wait()
         raise
+    finally:
+        over(proc)
 
     output, truncated = _tail(output)
     return CheckResult(command, proc.returncode, output, truncated=truncated)

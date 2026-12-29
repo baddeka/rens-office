@@ -14,6 +14,7 @@ from reviewer import claude_code
 def no_real_claude(monkeypatch):
     """A test that forgets the fake Claude fails, instead of spending the limits of whoever runs it."""
     monkeypatch.setattr(claude_code, "CLAUDE_BIN", "no-real-claude-in-tests")
+    monkeypatch.setenv("CLAUDE_BIN", "no-real-claude-in-tests")  # for an office started as a program of its own
 
 
 def git(repo, *args):
