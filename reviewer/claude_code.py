@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -30,6 +31,26 @@ PATIENCE = {
 # an agent that forgot about one would keep its desk, and the queue behind it, until Stop. Without
 # them the agent starts a server from the shell, and start() sees to it that it ends with the run.
 NO_BACKGROUND = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+
+
+def claude_command(name: str | None = None) -> list[str] | None:
+    """How to start Claude Code, or None when it is not installed.
+
+    npm gives Windows a claude.cmd, and cmd.exe, which runs such files, cuts a command at its first
+    line end, somewhere in the agent's instructions. So the program inside that file is started itself.
+    """
+    found = shutil.which(name or CLAUDE_BIN)
+    if found is None or not found.lower().endswith(".cmd"):
+        return [found] if found else None
+    folder = Path(found).parent
+    inside = re.search(r'"%(?:dp0%|~dp0)\\?([^"%]+)"\s+%\*', Path(found).read_text(encoding="utf-8", errors="replace"))
+    program = folder / inside[1].replace("\\", "/") if inside else None
+    if program is None or not program.is_file():
+        return [found]
+    if program.suffix.lower() == ".exe":
+        return [str(program)]
+    node = folder / "node.exe"
+    return [str(node) if node.is_file() else shutil.which("node") or "node", str(program)]
 
 
 class ClaudeCodeError(Exception):
@@ -113,8 +134,8 @@ class ClaudeCodeRun:
         self.args = args
 
     def run(self, on_event: Callable[[dict], None] | None = None) -> RunResult:
-        binary = shutil.which(self.claude_bin)
-        if binary is None:
+        command = claude_command(self.claude_bin)
+        if command is None:
             raise ClaudeCodeError(
                 f"`{self.claude_bin}` not found: install Claude Code and sign in with `claude`"
             )
@@ -123,7 +144,7 @@ class ClaudeCodeRun:
                 raise ClaudeCodeStopped()
             # stderr joins stdout so neither pipe can fill up while the other is read.
             self._proc = start(
-                [binary, *self.args],
+                [*command, *self.args],
                 cwd=self.cwd,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,

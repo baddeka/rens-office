@@ -7,7 +7,6 @@ computer; the office never reads or stores it, it only asks Claude Code whether 
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 
 from reviewer import claude_code
@@ -17,12 +16,12 @@ STATUS_SECONDS = 30
 
 def claude_status() -> dict:
     """{"installed": bool, "signed_in": True, False, or None when Claude Code could not tell}."""
-    binary = shutil.which(claude_code.CLAUDE_BIN)
-    if binary is None:
+    command = claude_code.claude_command()
+    if command is None:
         return {"installed": False, "signed_in": None}
     try:
         done = subprocess.run(
-            [binary, "auth", "status", "--json"],
+            [*command, "auth", "status", "--json"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,

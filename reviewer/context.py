@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import locale
 import os
 import subprocess
 import time
@@ -185,15 +186,7 @@ def run_check(
 ) -> CheckResult:
     """Runs one check. `on_start` receives the process as soon as it exists, so it can be ended early."""
     # stderr goes into stdout so the output reads in the order it was printed.
-    proc = start(
-        command,
-        shell=True,
-        cwd=repo,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        encoding="utf-8",
-        errors="replace",
-    )
+    proc = start(command, shell=True, cwd=repo, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     deadline = time.monotonic() + timeout
     try:
         if on_start:
@@ -213,7 +206,7 @@ def run_check(
                     raise
     except subprocess.TimeoutExpired:
         kill_tree(proc, force=True)
-        output, truncated = _tail(_rest_of_output(proc))
+        output, truncated = _tail(_text(_rest_of_output(proc)))
         return CheckResult(command, None, output, timed_out=True, truncated=truncated)
     except BaseException:
         # Ctrl+C: the command has its own session, so the terminal's signal never reached it.
@@ -223,11 +216,11 @@ def run_check(
     finally:
         over(proc)
 
-    output, truncated = _tail(output)
+    output, truncated = _tail(_text(output))
     return CheckResult(command, proc.returncode, output, truncated=truncated)
 
 
-def _rest_of_output(proc: subprocess.Popen) -> str:
+def _rest_of_output(proc: subprocess.Popen) -> bytes:
     """The output of an ended check, without waiting on a process that left its session."""
     try:
         output, _ = proc.communicate(timeout=KILLED_OUTPUT_SECONDS)
@@ -238,8 +231,24 @@ def _rest_of_output(proc: subprocess.Popen) -> str:
         # On Windows a reader thread holds the pipe, and closing it would wait for that thread.
         if proc.stdout and os.name != "nt":
             proc.stdout.close()
-        partial = e.output or ""
-        return partial.decode("utf-8", "replace") if isinstance(partial, bytes) else partial
+        return e.output or b""
+
+
+def _text(output: bytes) -> str:
+    """What a check printed. On Windows a program may print in the system's own encoding, cp1251 on a
+    Russian one, and another UTF-8, so each line that is no UTF-8 is read as the system's."""
+    output = output.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    try:
+        return output.decode()
+    except UnicodeDecodeError:
+        return "\n".join(_line(line) for line in output.split(b"\n"))
+
+
+def _line(line: bytes) -> str:
+    try:
+        return line.decode()
+    except UnicodeDecodeError:
+        return line.decode(locale.getencoding(), "replace")
 
 
 def _tail(output: str) -> tuple[str, bool]:

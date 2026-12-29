@@ -18,6 +18,8 @@ STRAY_GRACE_SECONDS = 2
 # In the environment of everything a started process starts itself, however far it moves away from it.
 MARK = "RENS_OFFICE_PROCESS"
 
+ON_WINDOWS = os.name == "nt"
+
 _guard: subprocess.Popen | None = None
 _guard_lock = threading.Lock()
 
@@ -27,8 +29,15 @@ def start(command: str | list[str], env: dict | None = None, **options) -> subpr
 
     A program that crashes or is killed outright gets no chance to end what it started, and an agent
     left alone would go on editing files and using up the user's limits. So a guard runs beside this
-    program, hears what is running, and ends what is left once the program is gone.
+    program, hears what is running, and ends what is left once the program is gone. Windows does that
+    by itself for what is in a job.
     """
+    if ON_WINDOWS:
+        from .windows import Job
+
+        proc = subprocess.Popen(command, env=env, **options)
+        proc.job = Job(proc)
+        return proc
     mark = secrets.token_hex(8)
     env = {**(os.environ if env is None else env), MARK: mark}
     proc = subprocess.Popen(command, start_new_session=True, env=env, **options)
@@ -40,13 +49,17 @@ def start(command: str | list[str], env: dict | None = None, **options) -> subpr
 def over(proc: subprocess.Popen) -> None:
     """Call it when `proc` has ended: ends what it left running, like a server an agent started to
     try it out, which would hold its port; and the guard forgets `proc`, whose number is free now."""
-    if proc.poll() is not None:
+    if proc.poll() is None:
+        return
+    if ON_WINDOWS:
+        proc.job.close()
+    else:
         _end_strays(proc.mark)
         _tell_guard(f"-{proc.mark}")
 
 
 def _end_strays(mark: str) -> None:
-    for how in (signal.SIGTERM, getattr(signal, "SIGKILL", signal.SIGTERM)):
+    for how in (signal.SIGTERM, signal.SIGKILL):
         strays = _marked(mark)
         for pid in strays:
             with contextlib.suppress(ProcessLookupError, PermissionError):
@@ -60,11 +73,8 @@ def _end_strays(mark: str) -> None:
 
 
 def _marked(mark: str) -> list[int]:
-    """The running processes with `mark` in their environment. Windows does not show it, so there it
-    finds none; a Mac hides it for its own programs."""
+    """The running processes with `mark` in their environment. A Mac hides it for its own programs."""
     entry = f"{MARK}={mark}"
-    if os.name == "nt":
-        return []
     if not os.path.exists("/proc/self/environ"):  # a Mac
         ps = ["ps", "-A", "-E", "-ww", "-o", "pid=,command="]
         shown = subprocess.run(ps, capture_output=True, errors="replace", check=False)
@@ -90,9 +100,7 @@ def _tell_guard(what: str) -> None:
                         stdin=subprocess.PIPE,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
-                        # Out of reach of the terminal's Ctrl+C, and of a console window that is closed.
-                        start_new_session=True,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        start_new_session=True,  # out of reach of the terminal's Ctrl+C
                         # Nobody's stray, also when an agent works on a program that uses this module.
                         env={**os.environ, MARK: ""},
                     )
@@ -127,14 +135,13 @@ def kill_tree(proc: subprocess.Popen, force: bool = False) -> None:
     Killing only the process itself would leave its children running: a test server keeps
     its port, a build keeps the CPU busy.
     """
-    _end(proc.pid, force)
+    if ON_WINDOWS:
+        proc.job.end()  # it knows no milder way
+    else:
+        _end(proc.pid, force)
 
 
 def _end(pid: int, force: bool = False) -> None:
-    if os.name == "nt":
-        # Windows has no process groups; taskkill follows the tree from the parent instead.
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
-        return
     try:
         os.killpg(pid, signal.SIGKILL if force else signal.SIGTERM)
     except (ProcessLookupError, PermissionError):
@@ -142,8 +149,6 @@ def _end(pid: int, force: bool = False) -> None:
 
 
 def _lives(pid: int) -> bool:
-    if os.name == "nt":
-        return False  # taskkill has ended it
     try:
         os.killpg(pid, 0)
     except (ProcessLookupError, PermissionError):

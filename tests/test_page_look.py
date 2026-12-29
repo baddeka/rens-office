@@ -241,19 +241,32 @@ def test_the_changes_window_does_not_stay_for_the_next_task(fake_claude, server,
     assert seen.notes[0].endswith('-> "true,write b.txt: b,false"'), seen.notes
 
 
-# Someone in a hurry: Ctrl+Enter is held while the task's file is still on its way, a line of the queue
-# is crossed out with a double click, and the page is loaded again in the middle of the next task.
+# Someone in a hurry, with an office that takes its time: a task is sent with a double click while its
+# file is still on its way, and two more are written, with files of their own, before it is taken. Then
+# a line of the queue is crossed out with a double click, and the page is loaded again.
 IN_A_HURRY = """(async () => {
+  const nap = (ms) => new Promise((done) => setTimeout(done, ms));
   const until = async (test) => {
-    while (!test()) await new Promise((done) => setTimeout(done, 10));
+    while (!test()) await nap(10);
+  };
+  const quick = window.fetch;
+  window.fetch = async (path, ...rest) => {
+    if (path === "/api/task") await nap(500);
+    return quick(path, ...rest);
   };
   document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
   $("task-input").value = "write b.txt: b";
   attachFiles("task", [new File(["b".repeat(4e6)], "big.txt")]);
-  await until(() => {
-    if ($("task-input").value) $("task-form").requestSubmit();
-    return !$("task-input").value && state.agents.backend.status === "idle";
-  });
+  $("btn-task").click();
+  $("btn-task").click();
+  await until(() => attached.task.length || !onTheirWay.length);
+  $("task-input").value = "write c.txt: c";
+  attachFiles("task", [new File(["c"], "notes.txt")]);
+  await nap(100);
+  $("btn-queue").click();
+  $("task-input").value = "write d.txt: d";
+  attachFiles("task", [new File(["d"], "plan.txt")]);
+  await until(() => !onTheirWay.length && state.agents.backend.status === "idle");
 
   const cross = () => document.querySelector('.queue-button[data-action="remove"]').click();
   const before = $("queue-list").children.length;
@@ -261,8 +274,7 @@ IN_A_HURRY = """(async () => {
   await until(() => $("queue-list").children.length < before);
   cross();
 
-  $("task-input").value = "I am still writing";
-  attachFiles("task", [new File(["plan"], "plan.txt")]);
+  $("task-input").value += ", and I am still writing";
   await until(() => attached.task.length);
   setTimeout(() => location.reload(), 100);
   return "done";
@@ -280,7 +292,30 @@ def test_someone_in_a_hurry(fake_claude, server, tmp_path):  # noqa: F811
     seen = look(base, tmp_path / "look", devices=(DESKTOP,), steps=[
         f"eval={IN_A_HURRY}", "wait=1000", "eval=[$('task-input').value, attached.task].join()"])
 
-    assert seen.notes[-1].endswith('-> "I am still writing,plan.txt"'), seen.notes
-    assert [task["title"] for task in office.queue] == ["write second.txt: 2"]
+    assert seen.notes[-1].endswith('-> "write d.txt: d, and I am still writing,plan.txt"'), seen.notes
+    assert [(task["title"], task["files"]) for task in office.queue] == [
+        ("write second.txt: 2", []), ("write c.txt: c", ["notes.txt"])]
     [run] = [call for call in fake_claude() if "write b.txt: b" in call["prompt"]]
     assert "big.txt" in run["prompt"]
+
+
+# Switches the language, then compares the lines that were there with the same ones drawn anew.
+SWITCH = """(async () => {
+  const lines = () => [...document.querySelectorAll(".feed .who")].map((who) => who.textContent).join();
+  const before = lines();
+  await post("/api/lang", { lang: lang === "ru" ? "en" : "ru" });
+  const after = lines();
+  $("feed").replaceChildren(...log.map(logItem));
+  return [before === after, after === lines()].join();
+})()"""
+
+
+@needs_browser
+def test_the_log_changes_its_language_with_the_page(fake_claude, server, tmp_path):  # noqa: F811
+    base, office = server
+    office.start_task("write a.txt: a")
+    office.wait_idle()
+
+    seen = look(base, tmp_path / "look", devices=(DESKTOP,), steps=[f"eval={SWITCH}"])
+
+    assert seen.notes[0].endswith('-> "false,true"'), seen.notes

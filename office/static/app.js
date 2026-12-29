@@ -499,9 +499,7 @@ function applyLanguage(next) {
   const conn = $("conn");
   if (conn.dataset.state === "online") conn.textContent = S().online;
   else if (conn.dataset.state === "offline") conn.textContent = S().offline;
-  document.querySelectorAll(".feed .who").forEach((el) => {
-    el.textContent = `${S().names[el.dataset.agent] || el.dataset.agent} · ${el.dataset.time}`;
-  });
+  document.querySelectorAll(".feed .who").forEach(renderWho);
   if (drawerAgent) renderDrawerLog();
   renderAccountNote();
   if ($("looks-dialog").open) renderLooks();
@@ -1449,10 +1447,9 @@ function logItem(entry) {
   li.dataset.kind = entry.kind;
   const who = document.createElement("span");
   who.className = "who";
-  const time = new Date(entry.time * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
   who.dataset.agent = entry.agent;
-  who.dataset.time = time;
-  who.textContent = `${S().names[entry.agent] || entry.agent} · ${time}`;
+  who.dataset.time = entry.time;
+  renderWho(who);
   const text = document.createElement("span");
   text.className = "text";
   if (entry.kind === "tool") text.textContent = `→ ${entry.text}`;
@@ -1460,6 +1457,12 @@ function logItem(entry) {
   else richText(text, entry.text);
   li.append(who, text);
   return li;
+}
+
+function renderWho(who) {
+  const { agent, time } = who.dataset;
+  const when = new Date(time * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+  who.textContent = `${S().names[agent] || agent} · ${when}`;
 }
 
 function addLog(entry) {
@@ -2049,32 +2052,42 @@ const attached = { task: [], topic: [], style: [] };
 let uploading = Promise.resolve(); // what is sent meanwhile waits for its files
 
 const DOUBLE_CLICK_MS = 500;
-let taskOnItsWay = false;
 let taskSentAt = -DOUBLE_CLICK_MS;
+const onTheirWay = []; // tasks the office has not taken yet, each { text, files }
+let sending = Promise.resolve(); // they go one after another, in the order they were given
+const joinTasks = (texts) => texts.filter((text) => text.trim()).join("\n\n");
 
-$("task-form").addEventListener("submit", async (e) => {
+$("task-form").addEventListener("submit", (e) => {
   e.preventDefault();
-  // A double click, or Ctrl+Enter held a little long, is one task and not one more in the queue.
-  if (taskOnItsWay) return;
   const input = $("task-input");
   if (!input.value.trim()) {
+    // The second click of a double click finds the field empty: the task has just left.
     if (performance.now() - taskSentAt > DOUBLE_CLICK_MS) toast(S().empty_task);
     input.focus();
     return;
   }
-  taskOnItsWay = true;
-  await uploading;
-  // Ctrl+Enter sends the form while the agents work too; then the task waits in the queue.
-  const path = $("btn-task").disabled || e.submitter === $("btn-queue") ? "/api/queue" : "/api/task";
-  if (await post(path, { text: input.value, developer: taskDeveloper, files: attached.task })) {
-    input.value = "";
-    clearFiles("task");
-    taskSentAt = performance.now();
-  }
-  taskOnItsWay = false;
+  const task = { text: input.value, files: [] };
+  const [developer, toQueue] = [taskDeveloper, e.submitter === $("btn-queue")];
+  // The field is free for the next task at once: the office can take seconds to start this one.
+  onTheirWay.push(task);
+  input.value = "";
+  taskSentAt = performance.now();
+  const itsFiles = takeFiles("task").then((files) => {
+    task.files = files;
+  });
+  sending = sending.then(async () => {
+    await itsFiles;
+    // Ctrl+Enter sends the form while the agents work too; then the task waits in the queue.
+    const path = toQueue || $("btn-task").disabled ? "/api/queue" : "/api/task";
+    const taken = await post(path, { ...task, developer });
+    onTheirWay.shift();
+    if (taken) return;
+    input.value = joinTasks([task.text, input.value]);
+    giveBackFiles("task", task.files);
+  });
 });
 $("task-input").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("task-form").requestSubmit();
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.repeat) $("task-form").requestSubmit();
 });
 $("btn-queue-start").addEventListener("click", () => post("/api/queue/start"));
 $("question").addEventListener("submit", (e) => {
@@ -2115,8 +2128,8 @@ $("ideas-form").addEventListener("submit", async (e) => {
     input.focus();
     return;
   }
-  await uploading;
-  if (await post("/api/ideas", { topic: input.value, files: attached.topic })) clearFiles("topic");
+  const files = await takeFiles("topic");
+  if (!(await post("/api/ideas", { topic: input.value, files }))) giveBackFiles("topic", files);
 });
 $("btn-ideas-stop").addEventListener("click", () => post("/api/stop", { agent: "ideator" }));
 $("idea-cards").addEventListener("click", (e) => {
@@ -2129,9 +2142,9 @@ $("idea-cards").addEventListener("click", (e) => {
 
 $("style-form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  await uploading;
+  const files = await takeFiles("style");
   // An empty brief is fine: frontren then works it out from the project and its task.
-  if (await post("/api/styles", { brief: $("style-input").value, files: attached.style })) clearFiles("style");
+  if (!(await post("/api/styles", { brief: $("style-input").value, files }))) giveBackFiles("style", files);
 });
 $("btn-styles-stop").addEventListener("click", () => post("/api/stop", { agent: "frontend" }));
 $("preview-refresh").addEventListener("click", () => post("/api/preview"));
@@ -2190,8 +2203,18 @@ function renderFiles(kind) {
   }));
 }
 
-function clearFiles(kind) {
-  attached[kind] = [];
+// What is attached by now leaves the form once it is uploaded; a file added later is not among it.
+function takeFiles(kind) {
+  return uploading.then(() => {
+    const files = attached[kind];
+    attached[kind] = [];
+    renderFiles(kind);
+    return files;
+  });
+}
+
+function giveBackFiles(kind, files) {
+  attached[kind] = [...files, ...attached[kind]];
   renderFiles(kind);
 }
 
@@ -2280,6 +2303,9 @@ const typedKey = () => `rens-office-typed ${state.project.path}`;
 window.addEventListener("pagehide", () => {
   if (!state?.project) return;
   const typed = FILE_FORMS.map(([kind, , inputId]) => [kind, inputId, $(inputId).value, attached[kind]]);
+  const [task] = typed; // with what the office has not taken yet
+  task[2] = joinTasks([...onTheirWay.map(({ text }) => text), task[2]]);
+  task[3] = [...onTheirWay.flatMap(({ files }) => files), ...task[3]];
   try {
     sessionStorage.setItem(typedKey(), JSON.stringify(typed));
   } catch {

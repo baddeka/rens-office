@@ -9,6 +9,7 @@ office keeps frontren's own design skills instead.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -60,7 +61,7 @@ def ensure(cache: Path | None = None, say=lambda text: print(text, file=sys.stde
         return _without("git is not installed", say)
     say("Rens Office: downloading frontren's design skill (Taste Skill, about 40 MB, once)...")
     work = target.with_name(target.name + ".download")
-    shutil.rmtree(work, ignore_errors=True)
+    _remove(work)
     try:
         for args in (
             ["init", "-q", str(work / "repo")],
@@ -86,9 +87,18 @@ def ensure(cache: Path | None = None, say=lambda text: print(text, file=sys.stde
         reason = detail.decode(errors="replace").strip().splitlines()[-1:] or [str(e)]
         return _without(f"the download failed ({reason[0][:160]})", say)
     finally:
-        shutil.rmtree(work, ignore_errors=True)
+        _remove(work)
     say("Rens Office: frontren's design skill is ready.")
     return target
+
+
+def _remove(folder: Path) -> None:
+    """Git makes its files read-only, and Windows deletes no such file."""
+    for path in folder.rglob("*"):
+        if not path.is_symlink():  # what it leads to is not ours
+            with contextlib.suppress(OSError):
+                path.chmod(0o700)
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _without(reason: str, say) -> None:

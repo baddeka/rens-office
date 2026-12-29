@@ -56,7 +56,7 @@ class Repo:
                 if lock is None:
                     raise
                 if wait is None:
-                    raise context.ContextError(self._t("git_locked", file=lock[1])) from None
+                    raise context.ContextError(self._t("git_locked", file=Path(lock[1]))) from None
             time.sleep(wait)
         raise AssertionError("not reached")
 
