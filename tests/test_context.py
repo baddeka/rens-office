@@ -1,5 +1,3 @@
-import os
-import signal
 import subprocess
 import time
 
@@ -194,12 +192,10 @@ def test_a_check_that_detaches_a_child_does_not_hang_the_review(repo, monkeypatc
 
     result = context.run_check(f"echo before; {detach} & echo $! > {pid_file}; sleep 30", repo, timeout=1)
 
-    try:
-        assert result.timed_out
-        assert time.monotonic() - started < 10
-        assert "before" in result.output
-    finally:
-        os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    assert result.timed_out
+    assert time.monotonic() - started < 10
+    assert "before" in result.output
+    assert process_gone(int(pid_file.read_text()))
 
 
 def test_a_check_that_exits_with_a_detached_child_is_not_a_timeout(repo, monkeypatch):
@@ -210,13 +206,11 @@ def test_a_check_that_exits_with_a_detached_child_is_not_a_timeout(repo, monkeyp
 
     result = context.run_check(f"echo done; {detach} & echo $! > {pid_file}; exit 3", repo, timeout=20)
 
-    try:
-        assert not result.timed_out
-        assert result.exit_code == 3
-        assert "done" in result.output
-        assert time.monotonic() - started < 10
-    finally:
-        os.kill(int(pid_file.read_text()), signal.SIGKILL)
+    assert not result.timed_out
+    assert result.exit_code == 3
+    assert "done" in result.output
+    assert time.monotonic() - started < 10
+    assert process_gone(int(pid_file.read_text()))
 
 
 def test_a_timed_out_check_says_its_output_was_cut(repo, monkeypatch):
