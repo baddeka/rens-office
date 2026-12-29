@@ -10,6 +10,7 @@ from .core import file_names, shorten
 from .designer import figma_tools
 from .i18n import t
 from .questions import split_question
+from .repo import HookRefused
 from .team import (
     CLASSIC_DEFER,
     CLASSIC_DESIGN,
@@ -101,6 +102,28 @@ class Building:
         self._emit_state()
         self._start(self._work, developer, run)
 
+    def go_on(self, auto: bool = False) -> None:
+        """Sets the developer back to work that was cut short, from the files as they are now;
+        `auto` when the autopilot does it."""
+        with self._lock:
+            self._busy_check()
+            asked, developer = self.unfinished, self.owner
+            if asked is None:
+                raise ValueError(self._t("nothing_to_go_on"))
+            self._desk_free(developer)
+            if self.autopilot["halted"] in ("stopped", "error"):
+                self.autopilot["halted"] = None  # it stopped because the developer did
+            self.agents[developer]["status"] = "working"
+            self._phrase(developer, "reading_answer")
+            run = self._prepare(developer, self._t("go_on", asked=asked), with_task=self.task not in asked)
+            self.unfinished = asked  # not wrapped once more each time it is cut short
+        if auto:
+            self._log_entry("office", "auto", self._t("autopilot_go_on", name=NAMES[developer]))
+        else:
+            self._log_entry("user", "task", self._t("log_go_on", name=NAMES[developer]))
+        self._emit_state()
+        self._start(self._work, developer, run)
+
     def accept(self, auto: bool = False) -> None:
         """Commits the work, and starts the next task in the queue; `auto` when the autopilot does it."""
         with self._lock:
@@ -109,7 +132,11 @@ class Building:
                 raise ValueError(self._t("nothing_to_accept"))
             title = self.task_title or "work"
             start, _ = self._start_point()
-            self.baseline = self._commit(f"office: accepted: {title}")
+            try:
+                self.baseline = self._commit(f"office: accepted: {title}", accepted=True)
+            except HookRefused as refused:
+                self._note_refusal(refused.said)
+                raise
             work = self._keep_accepted(start, title)
             self.history.append(
                 {"title": title, "commit": self.baseline, "time": time.time(), "by": self.owner, "work": work}
@@ -117,6 +144,7 @@ class Building:
             # Accepted work is done; the next task, or the next idea, starts from this commit.
             self.task = None
             self.task_title = None
+            self.unfinished = None
             self.start = None
             self.verdict = None
             self.queue_on = True
@@ -151,6 +179,7 @@ class Building:
         """
         desk = self.desks[developer]
         desk.reply = None
+        self.unfinished = prompt
         other = next(dev for dev in DEVELOPERS if dev != developer)
         if report := self.desks[other].reply:
             prompt = self._t("teammate_report", name=NAMES[other], report=report) + "\n\n" + prompt
@@ -203,9 +232,11 @@ class Building:
                     desk.run = None
 
         self._trust_checks_the_developer_wrote()
+        self._mention_inner_repos()
         report, question = split_question(result.text or "")
         with self._lock:
             title = self.task_title
+            self.unfinished = None
             desk.session_id = result.session_id or desk.session_id
             desk.reply = report or None
             self.cost_usd += result.cost_usd or 0

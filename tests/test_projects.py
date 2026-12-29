@@ -12,9 +12,9 @@ from office.projects import Projects
 from office.server import make_handler
 
 from .test_office import fake_claude, request  # noqa: F401 (fixture)
+from .test_office_features import MAJOR, reviews, work
 
 JSON = {"Content-Type": "application/json"}
-from .test_office_features import MAJOR, reviews, work
 
 
 def test_a_reopened_project_has_its_task_verdict_ideas_and_log(fake_claude, tmp_path, monkeypatch):  # noqa: F811
@@ -197,6 +197,37 @@ def test_a_new_project_needs_a_name(projects, name):
         projects.create(name)
 
 
+@pytest.mark.parametrize(
+    ("name", "folder"),
+    [
+        ("AC/DC fan site", "AC-DC fan site"),
+        ("frontend \\ backend", "frontend-backend"),
+        ("Site v2.0 for my grandmother's flower shop", "Site v2.0 for my grandmother's flower shop"),
+        (".hidden", "hidden"),
+        ("../../etc", "etc"),
+        ("-rf", "rf"),
+        ("CON", "_CON"),
+        ("nul.txt", "_nul.txt"),
+        ("What? Why: \"how\"", "What_ Why_ _how_"),
+        ("Done. ", "Done"),
+        ("сайт " * 40, ("сайт " * 12).strip()),
+        ("家" * 200, "家" * 60),
+        ("🚀" * 200, "🚀" * 50),
+    ],
+)
+def test_a_project_keeps_its_name_and_is_in_the_list(projects, name, folder):
+    projects.create(name)
+    projects.close()
+    assert [project["name"] for project in projects.list()] == [folder]
+
+
+@pytest.mark.parametrize("name", [".", "..", "///", " . / . "])
+def test_a_name_with_nothing_left_of_it_is_refused(projects, name):
+    with pytest.raises(ValueError):
+        projects.create(name)
+    assert projects.list() == []
+
+
 def test_a_new_project_does_not_take_over_an_old_one(projects):
     projects.create("app")
     projects.close()
@@ -215,6 +246,7 @@ def test_folders_that_hold_far_more_than_a_project_are_refused(projects, tmp_pat
 def test_a_bare_name_opens_a_project_in_the_projects_folder(projects, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)  # where the server runs, which must never become a project
 
+    (projects.root / "my-app").mkdir(parents=True)
     projects.open(Path("my-app"))
     assert projects.office.workspace == (projects.root / "my-app").resolve()
 
@@ -249,6 +281,36 @@ def test_a_switch_reloads_the_pages_and_keeps_the_limits(projects):
     assert projects.office.limits[0]["used"] == 0.3
 
 
+def test_pages_stay_when_the_office_itself_stops(projects):
+    projects.create("first")
+    page, _ = projects.office.subscribe()
+
+    projects.shutdown()
+
+    # Loading again with no office there would leave the tab with the browser's own error page.
+    assert {"type": "reload"} not in _drain(page)
+
+
+def test_the_first_start_speaks_the_browsers_language(fake_claude, tmp_path):  # noqa: F811
+    settings = tmp_path / "settings.json"
+
+    def office_with(lang=None):
+        return Projects(tmp_path / "projects", lambda folder, lang: Office(folder, lang=lang), lang=lang, settings_file=settings)
+
+    projects = office_with()
+    projects.greet("de-DE,de;q=0.9")  # not one the office speaks
+    assert projects.lang == "en" and not settings.exists()
+    projects.greet("kk-KZ,kk;q=0.9,ru-RU;q=0.8,en;q=0.7")
+    assert projects.lang == "ru"
+    assert json.loads(settings.read_text(encoding="utf-8"))["lang"] == "ru"
+    projects.greet("en-US,en;q=0.9")  # another browser changes nothing
+    assert projects.lang == "ru"
+
+    chosen = office_with("en")
+    chosen.greet("ru")
+    assert chosen.lang == "en"
+
+
 def test_http_without_a_project(tmp_path, fake_claude):  # noqa: F811
     hub = Projects(tmp_path / "projects", lambda folder, lang: Office(folder, lang=lang))
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(hub))
@@ -256,8 +318,9 @@ def test_http_without_a_project(tmp_path, fake_claude):  # noqa: F811
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_port}"
     try:
+        assert '<html lang="ru">' in request(base + "/", headers={"Accept-Language": "ru-RU,ru;q=0.9"})[1]
         state = json.loads(request(base + "/api/state")[1])
-        assert state["project"] is None and state["projects"] == []
+        assert state["project"] is None and state["projects"] == [] and state["lang"] == "ru"
         assert request(base + "/api/task", "POST", {"text": "x"}, JSON)[0] == 409
 
         status, body = request(base + "/api/projects/new", "POST", {"name": "timer"}, JSON)

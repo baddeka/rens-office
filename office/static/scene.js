@@ -1361,7 +1361,8 @@
     stage.style.width = `${W * scale}px`;
     stage.style.height = `${H * scale}px`;
   }
-  new ResizeObserver(resize).observe(stage.parentElement);
+  // A frame later: the new height changes the watched box, which browsers report as an error if done at once.
+  new ResizeObserver(() => requestAnimationFrame(resize)).observe(stage.parentElement);
   resize();
 
   // Overlay elements (speech bubbles, name plates) are placed in scene coordinates.
@@ -1445,6 +1446,7 @@
 
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const tick = () => {
+    if (!stage.clientWidth) return; // the page shows the list of projects, not the office
     frame++;
     trackIdleness();
     draw();

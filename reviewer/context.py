@@ -15,6 +15,11 @@ from .processes import kill_tree
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 MAX_FILE_BYTES = 100_000
+# Written by package managers and read by nobody, yet they can be most of a change.
+LOCK_FILES = {
+    "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "poetry.lock", "uv.lock",
+    "Pipfile.lock", "pdm.lock", "Cargo.lock", "composer.lock", "Gemfile.lock", "go.sum", "pubspec.lock", "Podfile.lock",
+}
 MAX_CHECK_OUTPUT_CHARS = 20_000
 # After a check has exited or been killed, how long to wait for the rest of its output.
 KILLED_OUTPUT_SECONDS = 5
@@ -23,7 +28,7 @@ CHECK_POLL_SECONDS = 1
 
 
 class ContextError(Exception):
-    pass
+    said = ""  # what git printed, when it is about a git command
 
 
 @dataclass
@@ -65,16 +70,19 @@ def run_git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
         proc = subprocess.run(
             ["git", *args],
             cwd=repo,
+            stdin=subprocess.DEVNULL,  # a hook that asks something would wait for an answer forever
             capture_output=True,
             encoding="utf-8",
             errors="replace",
             check=False,
-            env={**os.environ, **env} if env else None,
+            env={**os.environ, "LANGUAGE": "en", **(env or {})},  # its messages in English: some are read here
         )
     except FileNotFoundError as e:
         raise ContextError("git is not installed") from e
     if proc.returncode != 0:
-        raise ContextError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+        error = ContextError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+        error.said = proc.stderr.strip()
+        raise error
     return proc.stdout
 
 
@@ -103,8 +111,12 @@ def _resolve_target(repo: Path, base: str | None) -> tuple[str, str]:
 
 def read_snapshot(repo: Path, rel_path: str) -> FileSnapshot:
     path = repo / rel_path
+    if path.is_dir():
+        return FileSnapshot(rel_path, None, "a git repository of its own")
     if not path.is_file():
         return FileSnapshot(rel_path, None, "deleted")
+    if path.name in LOCK_FILES:
+        return FileSnapshot(rel_path, None, "written by a package manager")
     if path.stat().st_size > MAX_FILE_BYTES:
         return FileSnapshot(rel_path, None, f"larger than {MAX_FILE_BYTES} bytes")
     data = path.read_bytes()
@@ -118,7 +130,10 @@ def read_snapshot(repo: Path, rel_path: str) -> FileSnapshot:
 
 def collect_diff(repo: Path, base: str | None = None) -> ReviewContext:
     target, description = _resolve_target(repo, base)
-    diff = run_git(repo, "diff", target)
+    locks = [f":(exclude,glob)**/{name}" for name in sorted(LOCK_FILES)]
+    # The same plain diff whatever the user's git is set up to show.
+    plain = ["--no-ext-diff", "--no-color", "--src-prefix=a/", "--dst-prefix=b/"]
+    diff = run_git(repo, "diff", *plain, target, "--", ".", *locks)
     changed = set(_paths(repo, "diff", "--name-only", target))
     added = set(_paths(repo, "diff", "--name-only", "--diff-filter=A", target))
     untracked = _paths(repo, "ls-files", "--others", "--exclude-standard")

@@ -13,7 +13,7 @@ import pytest
 from office import server as office_server
 from office.agents import Busy, Office, describe_tool, rework_prompt, shorten
 from office.projects import Projects
-from office.server import allowed_hosts, make_handler, page_url
+from office.server import MANY_PAGES, allowed_hosts, make_handler, page_url
 from reviewer import claude_code, llm
 from reviewer.claude_code import ClaudeCodeRun
 
@@ -348,10 +348,37 @@ def request(url, method="GET", body=None, headers=None):
         return e.code, e.read().decode()
 
 
+def test_with_many_pages_open_the_forgotten_ones_are_asked_to_let_go(server):
+    base, office = server
+    pages = []
+
+    def until(page, kind):
+        seen = []
+        while kind not in seen:
+            if line := page.readline().removeprefix(b"data: ").strip():
+                seen.append(json.loads(line)["type"])
+        return seen
+
+    try:
+        for _ in range(MANY_PAGES):
+            pages.append(urllib.request.urlopen(base + "/api/events", timeout=5))
+            until(pages[-1], "state")
+        office._log_entry("user", "task", "hello")
+        assert all("rest" not in until(page, "log") for page in pages)
+
+        pages.append(urllib.request.urlopen(base + "/api/events", timeout=5))
+        for page in pages:
+            until(page, "rest")  # which one is looked at, only the page itself knows
+    finally:
+        for page in pages:
+            page.close()
+
+
 def test_http_serves_page_and_state(server):
     base, _ = server
     status, html = request(base + "/")
     assert status == 200 and "Rens Office" in html
+    assert '<html lang="ru">' in html  # the office's language, not the one the file is written in
     status, body = request(base + "/static/app.js")
     assert status == 200
     status, body = request(base + "/api/state")

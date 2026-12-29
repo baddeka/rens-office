@@ -9,7 +9,7 @@ import pytest
 
 from office import eyes
 from office.agents import PREVIEW_DIR, STATE_FILE, Office, touches_page
-from office.eyes import find_browser
+from office.eyes import DESKTOP, find_browser, look
 
 from .test_eyes import BROKEN, GOOD
 from .test_office import fake_claude, request, server  # noqa: F401 (fixtures)
@@ -181,3 +181,106 @@ def test_http_serves_the_pictures_and_looks_again(server, fake_claude, tmp_path,
         assert picture.read()[:4] == b"\x89PNG"
     for path in ["/preview/../state.json", "/preview/..%2fstate.json", "/preview/desktop.txt"]:
         assert request(base + path)[0] == 404
+
+
+@needs_browser
+def test_nothing_an_agent_writes_breaks_the_offices_own_page(fake_claude, server, tmp_path, monkeypatch):  # noqa: F811
+    base, office = server
+    trap = "<img src=x onerror=\"document.title = 'it ran'\"> " + "W" * 300
+    idea = {**dict.fromkeys(("title", "pitch", "why", "ui", "task"), trap), "scope": "small", "developer": "backend"}
+    palette = [{"role": trap, "hex": "#ffffff"}, {"role": trap, "hex": "#111111"}]
+    references = [{"title": trap, "url": "https://example.com/" + "a" * 300, "take": trap}]
+    words = ("name", "mood", "summary", "heading_font", "body_font", "shapes", "components", "fits")
+    style = {**dict.fromkeys(words, trap), "palette": palette, "references": references}
+    issue = {**dict.fromkeys(("file", "title", "explanation", "suggestion"), trap), "severity": "major", "line": 1}
+    monkeypatch.setenv("FAKE_CLAUDE_IDEAS", json.dumps({"ideas": [idea], "recommended": 0}))
+    monkeypatch.setenv("FAKE_CLAUDE_STYLES", json.dumps({"directions": [style], "recommended": 0}))
+    monkeypatch.setenv("FAKE_CLAUDE_REVIEW", json.dumps({"summary": trap, "issues": [issue]}))
+    office.generate_ideas(trap)
+    office.propose_styles(trap)
+    office.wait_idle()
+    office.start_task(trap)
+    office.wait_idle()
+    office.request_review()
+    office.wait_idle()
+    office.add_to_queue(trap, "backend")
+
+    shown = "['.idea', '.style', '.issues li', '.queue-task', '.feed li'].filter((s) => document.querySelector(s)).length"
+    seen = look(base, tmp_path / "look", steps=["wait=300", f"eval={shown}", "eval=document.title"])
+
+    assert seen.problems() == [] and all(view.overflow == 0 for view in seen.views)
+    assert [note.rsplit(" -> ")[-1] for note in seen.notes] == ["5", '"Rens Office"'], seen.notes
+
+
+# A tab that asks whether to throw the work away loses its connection. Meanwhile the task is accepted
+# in another tab, or by the autopilot, and the next one in the queue is done.
+AWAY = """(async () => {
+  const nap = (ms) => new Promise((done) => setTimeout(done, ms));
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  $("btn-changes").click();
+  $("changes-throw").click();
+  const asked = !$("changes-sure").hidden;
+  events.close();
+  await fetch("/api/accept", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  await nap(1000);
+  connect();
+  await nap(500);
+  return [asked, state.task, $("changes-dialog").open].join();
+})()"""
+
+
+@needs_browser
+def test_the_changes_window_does_not_stay_for_the_next_task(fake_claude, server, tmp_path):  # noqa: F811
+    base, office = server
+    office.start_task("write a.txt: a")
+    office.wait_idle()
+    office.add_to_queue("write b.txt: b")
+
+    seen = look(base, tmp_path / "look", devices=(DESKTOP,), steps=[f"eval={AWAY}"])
+
+    assert seen.notes[0].endswith('-> "true,write b.txt: b,false"'), seen.notes
+
+
+# Someone in a hurry: Ctrl+Enter is held while the task's file is still on its way, a line of the queue
+# is crossed out with a double click, and the page is loaded again in the middle of the next task.
+IN_A_HURRY = """(async () => {
+  const until = async (test) => {
+    while (!test()) await new Promise((done) => setTimeout(done, 10));
+  };
+  document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
+  $("task-input").value = "write b.txt: b";
+  attachFiles("task", [new File(["b".repeat(4e6)], "big.txt")]);
+  await until(() => {
+    if ($("task-input").value) $("task-form").requestSubmit();
+    return !$("task-input").value && state.agents.backend.status === "idle";
+  });
+
+  const cross = () => document.querySelector('.queue-button[data-action="remove"]').click();
+  const before = $("queue-list").children.length;
+  cross();
+  await until(() => $("queue-list").children.length < before);
+  cross();
+
+  $("task-input").value = "I am still writing";
+  attachFiles("task", [new File(["plan"], "plan.txt")]);
+  await until(() => attached.task.length);
+  setTimeout(() => location.reload(), 100);
+  return "done";
+})()"""
+
+
+@needs_browser
+def test_someone_in_a_hurry(fake_claude, server, tmp_path):  # noqa: F811
+    base, office = server
+    office.start_task("write a.txt: a")
+    office.wait_idle()
+    office.add_to_queue("write first.txt: 1")
+    office.add_to_queue("write second.txt: 2")
+
+    seen = look(base, tmp_path / "look", devices=(DESKTOP,), steps=[
+        f"eval={IN_A_HURRY}", "wait=1000", "eval=[$('task-input').value, attached.task].join()"])
+
+    assert seen.notes[-1].endswith('-> "I am still writing,plan.txt"'), seen.notes
+    assert [task["title"] for task in office.queue] == ["write second.txt: 2"]
+    [run] = [call for call in fake_claude() if "write b.txt: b" in call["prompt"]]
+    assert "big.txt" in run["prompt"]

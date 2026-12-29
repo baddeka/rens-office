@@ -209,24 +209,24 @@ def test_commits_made_during_the_task_are_undone_without_rewriting_history(fake_
 def test_what_a_thrown_away_gitignore_hid_is_set_aside_and_comes_back(fake_claude, ws):
     office = Office(ws)
     build(office)
-    (ws / ".gitignore").write_text("dist/\n.env\n")
+    (ws / ".gitignore").write_text("dist/\nlocal.db\n")
     (ws / "dist").mkdir()
     (ws / "dist" / "bundle.js").write_text("built")
-    (ws / ".env").write_text("KEY=secret")
+    (ws / "local.db").write_text("rows")
     after = content(ws)
 
     office.throw_away()
     office.wait_idle()
 
     assert set(content(ws)) == {"readme.txt", "old.py"}
-    assert (ws / ".rens-office" / "thrown" / ".env").read_text() == "KEY=secret"
-    assert ".env" in office._log[-1]["text"]
+    assert (ws / ".rens-office" / "thrown" / "local.db").read_text() == "rows"
+    assert "local.db" in office._log[-1]["text"]
     assert office._git("status", "--porcelain") == ""
 
     office.bring_back()
     office.wait_idle()
     assert content(ws) == after
-    assert "KEY=secret" not in json.dumps(office.changes())
+    assert "rows" not in json.dumps(office.changes())
 
 
 def test_a_folder_set_aside_whole_is_merged_back(fake_claude, ws):

@@ -13,6 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import clean_json
 from .processes import end_tree, kill_tree
 
 CLAUDE_BIN = os.environ.get("CLAUDE_BIN", "claude")
@@ -146,7 +147,7 @@ class ClaudeCodeRun:
                 if not line:
                     continue
                 try:
-                    event = json.loads(line)
+                    event = clean_json.loads(line)
                 except json.JSONDecodeError:
                     other.append(line)
                     continue

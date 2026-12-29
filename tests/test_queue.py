@@ -161,10 +161,8 @@ def test_a_commit_git_refuses_stops_the_queue_with_the_work_in_place(fake_claude
     heard = notices(office)
     office.start_task("write a.txt: a")
     office.wait_idle()
-    hook = office.workspace / ".git" / "hooks" / "pre-commit"
-    hook.parent.mkdir(exist_ok=True)
-    hook.write_text("#!/bin/sh\necho 'the linter says no' >&2\nexit 1\n")
-    hook.chmod(0o755)
+    for setting, value in (("commit.gpgsign", "true"), ("gpg.format", "openpgp"), ("gpg.program", "false")):
+        office._git("config", setting, value)  # a key that does not sign
 
     office.set_autopilot(True)
     office.add_to_queue("write b.txt: b")
@@ -172,7 +170,7 @@ def test_a_commit_git_refuses_stops_the_queue_with_the_work_in_place(fake_claude
 
     assert office.task == "write a.txt: a" and office.history == [] and titles(office) == ["write b.txt: b"]
     assert office.autopilot["halted"] == "error"
-    assert heard[-1][0] == "problem" and "the linter says no" in heard[-1][2]
+    assert heard[-1][0] == "problem" and "gpg" in heard[-1][2]
 
 
 def test_stopping_a_developer_keeps_the_rest_waiting(fake_claude, tmp_path, monkeypatch):

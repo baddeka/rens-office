@@ -123,6 +123,9 @@ class OfficeCore:
         self.thrown: dict | None = None
         self.task: str | None = None
         self.task_title: str | None = None
+        # What the developer at work was asked, until it is done: what is still here when nobody works
+        # was cut short, by Stop, a failure, or the office closing.
+        self.unfinished: str | None = None
         # The tasks waiting their turn, and whether the next one starts by itself (see task_queue.py):
         # {"id", "text", "title", "developer", "files", "idea"}.
         self.queue: list[dict] = []
@@ -152,6 +155,7 @@ class OfficeCore:
         self.pending_checks: dict | None = None
         self._checks_before: str | None = None
 
+        self._inner_said: set[str] = set()  # the repositories inside the project the user has heard about
         self._ensure_repo()
         self._saved: str | None = None
         self._load_state()
@@ -167,6 +171,7 @@ class OfficeCore:
                 "agents": {k: dict(v) for k, v in self.agents.items()},
                 "task": self.task,
                 "owner": self.owner,
+                "unfinished": self.unfinished is not None,
                 "thrown": {"title": self.thrown["title"], "time": self.thrown["time"]} if self.thrown else None,
                 # A copy: the event is sent later, and by then send_rework may have changed the verdict.
                 "verdict": dict(self.verdict) if self.verdict else None,
@@ -304,6 +309,8 @@ class OfficeCore:
         self._set_agent(agent, status)
 
     def _busy_check(self) -> None:
+        if not self.workspace.is_dir():
+            raise Busy(self._t("folder_gone", folder=self.workspace))
         # The developers share one folder, so one of them works at a time, and never during a review.
         for dev in DEVELOPERS:
             if self.agents[dev]["status"] == "working":
@@ -378,11 +385,12 @@ class OfficeCore:
         for run in runs:
             run.kill()
 
-    def close(self) -> None:
+    def close(self, reload: bool = True) -> None:
         """Lets the project go: its work stops, its state is saved, and the pages showing it reload."""
         self.shutdown()
         self._save_state()
-        self._broadcast({"type": "reload"})
+        if reload:
+            self._broadcast({"type": "reload"})
 
     def _on_agent_event(self, agent: str, event: dict, keep_session: bool = True) -> None:
         if event.get("type") == "system" and event.get("subtype") == "init":

@@ -7,7 +7,7 @@ import pytest
 
 from reviewer import cli, llm
 from reviewer.context import CheckResult, FileSnapshot, ReviewContext
-from reviewer.llm import Issue, ReviewError, ReviewOutput
+from reviewer.llm import Issue, ReviewError, ReviewOutput, shortened
 
 from .conftest import FakeClient
 
@@ -105,6 +105,37 @@ def test_review_refuses_oversized_prompt(monkeypatch):
 
     with pytest.raises(ReviewError, match="too large"):
         llm.review(make_ctx(), client=FakeClient())
+
+
+def test_a_change_with_no_room_is_cut_file_by_file_and_nothing_goes_unnamed():
+    diff = "".join(f"diff --git a/{name} b/{name}\n@@ -0,0 +1 @@\n" + "+x\n" * lines for name, lines in
+                   (("huge.sql", 400), ("app.py", 20), ("late.py", 100), ("last.py", 100)))
+    files = [FileSnapshot("app.py", "a" * 100), FileSnapshot("late.py", "b" * 100), FileSnapshot("new.py", "c" * 900, is_new=True)]
+
+    ctx = shortened(ReviewContext(description="", diff=diff, files=files), room=700)
+
+    huge, app, late, last = ctx.diff.split("diff --git ")[1:]
+    assert len(huge) < 200 and huge.endswith("+x\n(the rest is left out: open the file)\n")
+    assert app.count("+x\n") == 20 and "left out" not in app
+    assert 0 < late.count("+x\n") < 100 and last.startswith("a/last.py b/last.py\n") and "left out" in last
+    assert len(ctx.diff) < 850
+    assert [f.content for f in ctx.files] == [None, None, "c" * 900] and "open it" in ctx.files[0].skipped_reason
+
+    small = ReviewContext(description="", diff=diff, files=files)
+    assert shortened(small, room=len(diff) + 200) is small
+
+
+def test_only_a_reviewer_that_can_open_files_gets_a_cut_change(monkeypatch):
+    prompts = []
+    monkeypatch.setattr(llm, "_review_with_claude_code", lambda prompt, *_: prompts.append(prompt) or (ReviewOutput(summary="s", issues=[]), "m", None))
+    monkeypatch.setattr(llm, "_review_with_api", lambda prompt, *_: prompts.append(prompt) or (ReviewOutput(summary="s", issues=[]), "m"))
+    ctx = ReviewContext(description="", diff="diff --git a/x b/x\n" + "+x\n" * 200_000)
+
+    llm.review(ctx, backend="claude-code")
+    llm.review(ctx, backend="api")
+
+    assert len(prompts[0]) < 100_000 and "open the file" in prompts[0]
+    assert len(prompts[1]) > 600_000 and "open the file" not in prompts[1]
 
 
 def test_review_without_credentials(monkeypatch):

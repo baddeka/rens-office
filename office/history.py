@@ -18,6 +18,7 @@ from .changes import changed_files
 from .merging import settle
 
 ACCEPTED_REFS = "refs/rens-office/accepted"
+UNDONE_REFS = "refs/rens-office/undone"
 
 
 class History:
@@ -57,7 +58,12 @@ class History:
             title = done["title"]
             if done.get("undone"):
                 raise ValueError(self._t("already_undone", title=title))
-            done["undone"], beside = self._reverse(self._work_of(done), "undo", title, f"office: undone: {title}")
+            work, message = self._work_of(done), f"office: undone: {title}"
+            if not self._git("diff", "--name-only", f"{work}^", work):
+                raise ValueError(self._t("nothing_to_undo", title=title))
+            undone, beside = self._reverse(work, "undo", title, message)
+            # Where the project had none of it left, this is the commit that bringing it back turns around.
+            done["undone"] = undone or self._keep_tree(f"{work}^^{{tree}}", work, message, f"{UNDONE_REFS}/{work[:12]}")
             self._tell_desks(f"undone {commit}", self._t("undone_note", title=title))
             self._phrase(done.get("by", "backend"), "undone_waiting")
         self._log_entry("user", "undone", self._t("log_undone", title=title) + self._beside_note(beside))
@@ -87,10 +93,13 @@ class History:
         """Lines can fit together and the code still not work, so the user hears where to look."""
         return " " + self._t("log_beside", files=", ".join(files)) if files else ""
 
-    def _reverse(self, change: str, action: str, title: str, message: str) -> tuple[str, list[str]]:
+    def _reverse(self, change: str, action: str, title: str, message: str) -> tuple[str | None, list[str]]:
         """Commits the project's files with the change of the commit `change` taken out again. Returns
         that commit, and the files where later work stands right next to the change. `action` says
         whose words an error uses: "undo" or "redo".
+
+        There is no such commit when the files are without the change already: later work took it out,
+        or the office was cut short right after doing it, before it could write that down.
 
         Git works it out in a copy of the project, so when later work touched the same lines, or
         anything else goes wrong, not one of the user's files has changed.
@@ -119,7 +128,7 @@ class History:
                 with contextlib.suppress(context.ContextError):  # git forgets a copy that is gone by itself
                     self._git("worktree", "remove", "--force", str(copy))
         if tree == self._git("rev-parse", "HEAD^{tree}"):
-            raise ValueError(self._t(f"nothing_to_{action}", title=title))
+            return None, []
         commit = self._git(*self._identity(), "commit-tree", tree, "-p", "HEAD", "-m", message)
         try:
             self._put_back(commit)

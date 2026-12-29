@@ -28,6 +28,7 @@ STATE_FILE = OFFICE_DIR / "state.json"
 LOG_FILE = OFFICE_DIR / "log.jsonl"
 SUMMARY_FILE = OFFICE_DIR / "summary.md"
 
+FORBIDDEN = re.compile(r'[<>:"|?*\x00-\x1f]')  # in a file name on Windows
 # Names Windows will not create, whatever the extension.
 WINDOWS_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)), *(f"LPT{n}" for n in range(1, 10))}
 
@@ -47,6 +48,7 @@ class Memory:
             "thrown": self.thrown,
             "task": self.task,
             "task_title": self.task_title,
+            "unfinished": self.unfinished,
             "queue": self.queue,
             "question": self.question,
             "verdict": self.verdict,
@@ -99,6 +101,9 @@ class Memory:
                 self.question = _question(saved.get("question")) if self.task else None
                 if self.question:
                     self._show_question()
+                self.unfinished = _text(saved.get("unfinished")) if self.task else None
+                if self.unfinished:
+                    self._phrase(self.owner, "cut_short")
                 self.thrown = self._thrown(saved.get("thrown")) if not self.task else None
             # The queue waits for the user's word: opening a project must not set the agents to work.
             self.queue = _queue(saved.get("queue"))
@@ -146,6 +151,7 @@ class Memory:
             **value,
             "verdict": _verdict(value.get("verdict")),
             "reply": _text(value.get("reply")),
+            "unfinished": _text(value.get("unfinished")),
             "question": _question(value.get("question")),
             "start": self._commit_or_none(value.get("start")),
         }
@@ -165,6 +171,8 @@ class Memory:
         ] or [self._t("summary_nothing_done")]
         lines += ["", f"## {self._t('summary_now')}"]
         lines += [f"**{self.task_title}**", "", self.task] if self.task else [self._t("summary_no_task")]
+        if self.unfinished:
+            lines += ["", self._t("summary_unfinished", name=NAMES[self.owner])]
         if self.question:
             lines += ["", self._t("notice_question", name=NAMES[self.question["agent"]], question=self.question["text"])]
         if self.queue:
@@ -199,24 +207,43 @@ class Memory:
 def safe_file_name(name: str) -> str:
     """`name` as a plain file name: no folders, nothing Windows refuses, not too long."""
     base = re.split(r"[\\/]", name)[-1]
-    base = re.sub(r'[<>:"|?*\x00-\x1f]', "_", base).strip(" ").rstrip(".")
+    base = FORBIDDEN.sub("_", base).strip(" ").rstrip(".")
     stem, suffix = os.path.splitext(base)
     if stem.upper() in WINDOWS_RESERVED:
         stem = f"_{stem}"
-    return stem[:100] + suffix[:20] or "file"
+    return _cut(stem, 100) + _cut(suffix, 20) or "file"
+
+
+def is_file_name(name: str) -> bool:
+    """Whether `name` can only be a file in the folder it is looked for in, never a path out of it."""
+    return name.strip(". ") != "" and not re.search(r"[\\/]", name) and not FORBIDDEN.search(name)
+
+
+def safe_folder_name(name: str) -> str:
+    """A project's name as its folder's name, or "" if nothing is left of it. A slash becomes a dash,
+    and a dot in front goes: the project list leaves hidden folders out."""
+    base = re.sub(r"\s*[\\/]+\s*", "-", name)
+    base = _cut(FORBIDDEN.sub("_", base).lstrip(" .-"), 60).rstrip(" .")
+    return f"_{base}" if base.split(".")[0].upper() in WINDOWS_RESERVED else base
+
+
+def _cut(text: str, limit: int) -> str:
+    """The start of `text`: at most `limit` characters, and 200 bytes, which is what Linux counts a name in."""
+    return text[:limit].encode("utf-8", "ignore")[:200].decode("utf-8", "ignore")
 
 
 def write_file(path: Path, text: str) -> None:
-    """Replaces a file in one step, so a crash halfway leaves the old one, not half of the new."""
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """Replaces a file in one step, so a crash halfway leaves the old one, not half of the new.
+    Makes the folder it goes in, but not a project's folder that the user has deleted."""
+    path.parent.mkdir(exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
-    temporary.write_text(text, encoding="utf-8")
+    temporary.write_text(text, encoding="utf-8", errors="replace")
     os.replace(temporary, path)
 
 
 def append_line(path: Path, line: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a", encoding="utf-8") as f:
+    path.parent.mkdir(exist_ok=True)
+    with path.open("a", encoding="utf-8", errors="replace") as f:
         f.write(line + "\n")
 
 

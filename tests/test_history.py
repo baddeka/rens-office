@@ -341,9 +341,46 @@ def test_a_task_that_changed_nothing_has_nothing_to_undo(fake_claude, ws):
     office = Office(ws)
     build(office, "only look", "only look again")
 
-    with pytest.raises(ValueError, match="Nothing of"):
+    with pytest.raises(ValueError, match="changed no files"):
         office.undo(office.history[1]["commit"])
     assert clean(ws)
+
+
+@pytest.mark.parametrize("action", ["undo", "redo"])
+def test_cut_short_before_it_could_write_it_down(fake_claude, ws, action):
+    """The office is killed right after the files changed: the list says one thing, the files another."""
+    office = Office(ws)
+    build(office, "write a.txt: a", "write b.txt: b")
+    commit = office.history[0]["commit"]
+    if action == "redo":
+        office.undo(commit)
+    saved = (ws / STATE_FILE).read_text()
+    getattr(office, action)(commit)
+    office.close()
+    (ws / STATE_FILE).write_text(saved)
+
+    again = Office(ws)
+    assert (ws / "a.txt").exists() == bool(again.history[0].get("undone"))  # out of step
+    getattr(again, action)(commit)  # what the user meant is done, and the list says so
+
+    assert (ws / "a.txt").exists() != bool(again.history[0].get("undone"))
+    for step in ("undo", "redo", "undo") if action == "redo" else ("redo", "undo", "redo"):
+        getattr(again, step)(commit)
+        assert (ws / "a.txt").exists() == (step == "redo") and (ws / "b.txt").exists()
+    assert clean(ws)
+
+
+def test_a_task_that_later_work_took_out_can_be_undone_and_brought_back(fake_claude, ws):
+    office = Office(ws)
+    build(office, "write a.txt: a")
+    (ws / "a.txt").unlink()  # by hand
+
+    office.undo(office.history[0]["commit"])
+    assert office.history[0]["undone"] and not (ws / "a.txt").exists()
+    git(ws, "gc", "-q", "--prune=now")
+    office.redo(office.history[0]["commit"])
+
+    assert (ws / "a.txt").read_text() == "a\n" and "undone" not in office.history[0]
 
 
 def test_the_projects_hooks_stay_out_of_it(fake_claude, ws):

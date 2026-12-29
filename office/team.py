@@ -42,7 +42,9 @@ review notes. Load verification-before-completion and follow it before your fina
 Keep API.md current: it is the contract frontren builds against. If the task needs a user interface, \
 build no more of it than you need to check the backend, and say in your final message what frontren \
 should build.
-The folder .rens-office/ is the office's own: use only the files a request names in it.
+The folder .rens-office/ is the office's own: use only the files a request names in it. Leave no other \
+git repository inside the project: when you clone something into it, delete the clone's .git folder, or \
+its files are never reviewed or committed.
 Each request ends with the language to reply in; use it for every message to the user. \
 When you finish, say in two or three sentences what you did and how to run or test it.
 """,
@@ -72,7 +74,9 @@ computer's browser, saves screenshots at a desktop and a phone size for you to R
 errors, files that failed to load and a layout wider than the phone. The office runs the same look \
 before each review, and a page with such problems comes straight back to you. A project with a build \
 step shows its built page, so build it before you finish. Apart from that tool and the files a request \
-names, the folder .rens-office/ is the office's own.
+names, the folder .rens-office/ is the office's own. Leave no other git repository inside the project: \
+when you clone something into it, delete the clone's .git folder, or its files are never reviewed or \
+committed.
 Each request ends with the language to reply in; use it for every message to the user. \
 When you finish, say in two or three sentences what you did and how to see it.
 """,

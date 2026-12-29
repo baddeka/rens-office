@@ -8,7 +8,7 @@ import itertools
 import os
 from pathlib import Path
 
-from .memory import UPLOADS_DIR, safe_file_name
+from .memory import UPLOADS_DIR, is_file_name, safe_file_name
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
@@ -51,7 +51,7 @@ class Uploads:
             return []
         folder = self.workspace / UPLOADS_DIR
         if not isinstance(files, list) or not all(
-            isinstance(name, str) and safe_file_name(name) == name and (folder / name).is_file() for name in files
+            isinstance(name, str) and is_file_name(name) and os.path.isfile(folder / name) for name in files
         ):
             raise ValueError(self._t("missing_upload"))
         return [folder / name for name in files]

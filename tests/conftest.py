@@ -7,6 +7,14 @@ from types import SimpleNamespace
 
 import pytest
 
+from reviewer import claude_code
+
+
+@pytest.fixture(autouse=True)
+def no_real_claude(monkeypatch):
+    """A test that forgets the fake Claude fails, instead of spending the limits of whoever runs it."""
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", "no-real-claude-in-tests")
+
 
 def git(repo, *args):
     subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)

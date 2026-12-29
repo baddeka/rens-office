@@ -208,6 +208,7 @@ class Reviewing:
         with self._lock:
             title = self.task_title  # read here: with the verdict out, the work can be accepted at any moment
             self.verdict = data
+            self.unfinished = None  # what is left to do is in the verdict now
             self.cost_usd += verdict.cost_usd or 0
             self.agents["reviewer"]["skill"] = None
         self._log_entry("reviewer", "verdict", verdict.summary)
@@ -218,6 +219,16 @@ class Reviewing:
             else:
                 self._notice("problem", "reviewer", "notice_rejected", title=title)
         self._autopilot_step()
+
+    def _note_refusal(self, said: str) -> None:
+        """Turns what the project's pre-commit hook has against the work into notes, as with a failed check."""
+        check = context.CheckResult("pre-commit", 1, said)
+        with self._lock:
+            self.verdict = verdict_to_dict(
+                fast_fail_verdict([check], self.lang), context.ReviewContext(description="", diff="", checks=[check])
+            )
+        self._log_entry("reviewer", "check", f"✗ {check.command}")
+        self._announce("reviewer", "checks_failed", "rejected")
 
 
 def touches_page(diff: str) -> bool:

@@ -21,6 +21,35 @@ def test_repo_without_commits_reviews_every_file(repo):
     assert "+print('hi')" in ctx.diff
 
 
+def test_lock_files_are_named_but_not_shown(repo):
+    (repo / "web").mkdir()
+    for name in ("go.sum", "web/package-lock.json"):
+        (repo / name).write_text("one\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "init")
+    (repo / "web/package-lock.json").write_text("two\n")
+    (repo / "uv.lock").write_text("three\n")
+    (repo / "main.go").write_text("four\n")
+
+    ctx = context.collect_diff(repo)
+
+    assert [f.path for f in ctx.files if f.content] == ["main.go"]
+    assert {f.path: f.skipped_reason for f in ctx.files if not f.content} == {
+        "uv.lock": "written by a package manager", "web/package-lock.json": "written by a package manager"}
+    assert "four" in ctx.diff and "two" not in ctx.diff and "three" not in ctx.diff
+
+
+@pytest.mark.parametrize("setting", ["diff.noprefix", "diff.mnemonicPrefix"])
+def test_the_diff_is_the_same_whatever_the_user_has_set(repo, setting):
+    (repo / "a.py").write_text("x = 1\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "init")
+    (repo / "a.py").write_text("x = 2\n")
+    git(repo, "config", setting, "true")
+
+    assert "--- a/a.py\n+++ b/a.py\n" in context.collect_diff(repo).diff
+
+
 def test_diff_against_head_includes_modified_and_untracked(repo):
     (repo / "a.py").write_text("x = 1\n")
     git(repo, "add", ".")

@@ -74,6 +74,8 @@ const STRINGS = {
       btn_throw: "Throw away",
       btn_keep: "Keep it",
       btn_bring_back: "Bring it back",
+      unfinished: "The work was interrupted, so it is not finished yet.",
+      btn_go_on: "Continue",
       btn_undo: "Undo this task",
       history_title: "ACCEPTED TASKS",
       history_hint: "Open one to see what it changed, or to undo it.",
@@ -141,14 +143,14 @@ const STRINGS = {
       title: "What changed",
       loading: "Looking at the files…",
       none: "No file has changed since the task began.",
-      summary: (n, added, removed) => `${n} ${n === 1 ? "file" : "files"} since the task began: ${added} lines added, ${removed} removed`,
+      summary: (n, added, removed) => `${n} ${n === 1 ? "file" : "files"} since the task began: ${added} ${added === 1 ? "line" : "lines"} added, ${removed} removed`,
       status: { added: "new", deleted: "deleted", changed: "changed", renamed: "renamed" },
       from: (path) => `was ${path}`,
       binary: "Not a text file, so there are no lines to show.",
       same: "No line changed.",
       more: (n) => `${n} more ${n === 1 ? "line" : "lines"} not shown`,
       sure: "Put every file back to how it was before the task? You can bring the work back until you give the next one.",
-      past_summary: (n, added, removed) => `This task changed ${n} ${n === 1 ? "file" : "files"}: ${added} lines added, ${removed} removed`,
+      past_summary: (n, added, removed) => `This task changed ${n} ${n === 1 ? "file" : "files"}: ${added} ${added === 1 ? "line" : "lines"} added, ${removed} removed`,
       past_none: "This task changed no files.",
       undo: "Undoing takes only this task's changes out of the project, and you can bring them back.",
       undone: "This task is undone: its changes are not in the project now.",
@@ -298,6 +300,8 @@ const STRINGS = {
       btn_throw: "Выбросить",
       btn_keep: "Оставить",
       btn_bring_back: "Вернуть",
+      unfinished: "Работу прервали, и она ещё не закончена.",
+      btn_go_on: "Продолжить",
       btn_undo: "Отменить эту задачу",
       history_title: "ПРИНЯТЫЕ ЗАДАЧИ",
       history_hint: "Открой задачу, чтобы увидеть её изменения или отменить её.",
@@ -527,15 +531,16 @@ async function checkClaude() {
 
 // ---------- rendering ----------
 
-// Agents write code between backticks; show it in the code font instead of as raw backticks.
+// Agents write code between backticks and bold between double asterisks; show those, not the signs.
 // Built from text nodes, never innerHTML, so nothing an agent writes can become markup.
 function richText(el, text) {
-  const parts = String(text ?? "").split(/`([^`\n]+)`/);
+  const parts = String(text ?? "").split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/);
   el.replaceChildren(...parts.map((part, i) => {
     if (i % 2 === 0) return document.createTextNode(part);
-    const code = document.createElement("code");
-    code.textContent = part;
-    return code;
+    const code = part.startsWith("`");
+    const marked = document.createElement(code ? "code" : "strong");
+    marked.textContent = code ? part.slice(1, -1) : part.slice(2, -2);
+    return marked;
   }));
 }
 
@@ -547,7 +552,7 @@ function statusText(agent, status) {
 }
 
 function renderPlates() {
-  if (!state) return;
+  if (!state?.agents) return; // nothing has come yet, or it is the list of projects
   for (const agent of AGENTS) {
     if (state.agents[agent]) $(`status-${agent}`).textContent = statusText(agent, state.agents[agent].status);
   }
@@ -571,6 +576,13 @@ function render(s) {
     if (s.order < newest) return; // it was overtaken: the page already shows what came after it
     newest = s.order || 0; // the list of projects has none
   }
+  // The office was started again and has this project closed: the page starts again too, like after
+  // any other switch, instead of leaving this one's windows open over the list.
+  if (state && state.project?.path !== s.project?.path) {
+    reloadPage();
+    return;
+  }
+  const opened = !state;
   state = s;
   if (s.lang && s.lang !== lang) applyLanguage(s.lang);
   renderLimits(s.limits, s.limits_checking);
@@ -585,6 +597,7 @@ function render(s) {
     renderProjects(s);
     return;
   }
+  if (opened) putBackTyped();
   const t = S();
   $("workspace").textContent = s.project.path;
   $("workspace").title = s.project.path;
@@ -594,7 +607,7 @@ function render(s) {
     const a = s.agents[agent];
     if (!a) continue;
     $(`desk-${agent}`).dataset.status = a.status;
-    setBubble(agent, a.bubble.replace(/`/g, ""));
+    setBubble(agent, a.bubble.replace(/`|\*\*/g, ""));
     $(`status-${agent}`).textContent = statusText(agent, a.status);
   }
 
@@ -617,17 +630,20 @@ function render(s) {
   $("btn-changes").disabled = !started;
   $("btn-stop").disabled = !busy;
 
+  const unfinished = s.unfinished && !busy;
   let hint = "";
   if (working) hint = t.hint_working(t.names[workingDev]);
   else if (reviewing) hint = t.hint_reviewing;
   else if (asking) hint = t.hint_asking(t.names[s.question.agent]);
+  else if (unfinished) hint = ""; // the line with Continue says it
   else if (s.verdict?.sent) hint = t.hint_sent;
   else if (needsRework) hint = t.hint_rework;
   else if (s.verdict?.approved && hasIssues) hint = t.hint_approved_notes;
   else if (s.verdict?.approved) hint = s.queue.length ? t.hint_approved_next : t.hint_approved;
   else if (started) hint = t.hint_started;
   $("hint").textContent = hint;
-  $("hint").hidden = !hint && Boolean(s.thrown);
+  $("hint").hidden = !hint && Boolean(s.thrown || unfinished);
+  $("unfinished").hidden = !unfinished;
 
   $("thrown").hidden = !s.thrown || started;
   if (s.thrown) $("thrown-text").textContent = t.thrown(s.thrown.title);
@@ -832,7 +848,10 @@ function queueItem(item, index) {
     el.textContent = sign;
     el.title = label;
     el.setAttribute("aria-label", label);
-    el.addEventListener("click", () => post(`/api/queue/${action}`, { id: item.id }));
+    el.addEventListener("click", (e) => {
+      if (action === "remove" && crossedTwice(e)) return;
+      post(`/api/queue/${action}`, { id: item.id });
+    });
     return el;
   };
   const up = button("up", "↑", t.queue.up(item.title));
@@ -903,10 +922,12 @@ function renderIdeas(s, busy) {
 
 let changes = null; // the files as the server last listed them; null while they load
 let changesOf = null; // the commit of the accepted task on show; null for the work in progress
+let changesAfter = 0; // how many tasks were accepted before the work in progress on show
 let changesBusy = false;
 
 async function openChanges(commit = null) {
   changesOf = commit;
+  changesAfter = state.history.length;
   askToThrow(false);
   $("changes-dialog").showModal();
   await loadChanges();
@@ -941,7 +962,8 @@ function stepChanges(busy, started) {
   for (const id of ["changes-accept", "changes-throw", "changes-throw-yes"]) $(id).disabled = busy || !started;
   if (!dialog.open) return;
   if (changesOf) stepPast(busy, started);
-  else if (!started) dialog.close();
+  // A tab that was away can come back to the next task: its buttons must not act on that one.
+  else if (!started || state.history.length !== changesAfter) dialog.close();
   else if (finished) loadChanges();
 }
 
@@ -1078,7 +1100,7 @@ function renderPreview(preview) {
   const looking = preview.state === "looking";
   box.dataset.state = preview.state;
   $("preview-refresh").disabled = looking;
-  const when = preview.time ? new Date(preview.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  const when = preview.time ? new Date(preview.time * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }) : "";
   $("preview-note").textContent = looking ? t.preview_looking
     : preview.state === "no_browser" ? t.preview_no_browser
       : preview.state === "failed" ? t.preview_failed(preview.error || "")
@@ -1427,7 +1449,7 @@ function logItem(entry) {
   li.dataset.kind = entry.kind;
   const who = document.createElement("span");
   who.className = "who";
-  const time = new Date(entry.time * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const time = new Date(entry.time * 1000).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
   who.dataset.agent = entry.agent;
   who.dataset.time = time;
   who.textContent = `${S().names[entry.agent] || entry.agent} · ${time}`;
@@ -1807,13 +1829,25 @@ function toast(message) {
   toast.timer = setTimeout(() => (el.hidden = true), Math.max(4000, message.length * 60)); // time to read it
 }
 
+// Once a line is crossed out the next one moves under the pointer, and a double click takes that too.
+const SECOND_CLICK_MS = 300;
+let crossedAt = -SECOND_CLICK_MS;
+
+function crossedTwice(click) {
+  if (click.timeStamp - crossedAt < SECOND_CLICK_MS) return true;
+  crossedAt = click.timeStamp;
+  return false;
+}
+
+const unanswered = new Set();
+
 async function post(path, body = {}) {
+  const text = JSON.stringify(body);
+  const request = path + text;
+  if (unanswered.has(request)) return false; // the second click of a double click
+  unanswered.add(request);
   try {
-    const res = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: text });
     const data = await res.json();
     if (res.ok) {
       render(data);
@@ -1822,15 +1856,19 @@ async function post(path, body = {}) {
     toast(data.error || S().error_status(res.status));
   } catch {
     toast(S().no_connection);
+  } finally {
+    unanswered.delete(request);
   }
   // Put back what the server still has, so a switch the user flipped does not claim it took effect.
   if (state) render(state);
   return false;
 }
 
+let events = null;
+
 function connect() {
   const conn = $("conn");
-  const events = new EventSource("/api/events");
+  events = new EventSource("/api/events");
   events.onopen = () => {
     conn.dataset.state = "online";
     conn.textContent = S().online;
@@ -1851,8 +1889,17 @@ function connect() {
     else if (event.type === "log") addLog(event.entry);
     else if (event.type === "notice") ring(event);
     else if (event.type === "reload") reloadPage();
+    else if (event.type === "rest" && document.hidden) {
+      // Too many tabs are open for them all to stay connected: this one is back when it is looked at.
+      events.close();
+      events = null;
+    }
   };
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && !events) connect();
+});
 
 // ---------- calling the user ----------
 
@@ -1999,21 +2046,32 @@ try {
 
 // Files attached to the next task or topic. Each is uploaded at once; the task names them.
 const attached = { task: [], topic: [], style: [] };
+let uploading = Promise.resolve(); // what is sent meanwhile waits for its files
+
+const DOUBLE_CLICK_MS = 500;
+let taskOnItsWay = false;
+let taskSentAt = -DOUBLE_CLICK_MS;
 
 $("task-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  // A double click, or Ctrl+Enter held a little long, is one task and not one more in the queue.
+  if (taskOnItsWay) return;
   const input = $("task-input");
   if (!input.value.trim()) {
-    toast(S().empty_task);
+    if (performance.now() - taskSentAt > DOUBLE_CLICK_MS) toast(S().empty_task);
     input.focus();
     return;
   }
+  taskOnItsWay = true;
+  await uploading;
   // Ctrl+Enter sends the form while the agents work too; then the task waits in the queue.
   const path = $("btn-task").disabled || e.submitter === $("btn-queue") ? "/api/queue" : "/api/task";
   if (await post(path, { text: input.value, developer: taskDeveloper, files: attached.task })) {
     input.value = "";
     clearFiles("task");
+    taskSentAt = performance.now();
   }
+  taskOnItsWay = false;
 });
 $("task-input").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) $("task-form").requestSubmit();
@@ -2036,6 +2094,7 @@ $("changes-throw").addEventListener("click", () => askToThrow(true));
 $("changes-keep").addEventListener("click", () => askToThrow(false));
 $("changes-throw-yes").addEventListener("click", () => post("/api/throw-away"));
 $("btn-bring-back").addEventListener("click", () => post("/api/bring-back"));
+$("btn-go-on").addEventListener("click", () => post("/api/go-on"));
 for (const [id, path] of [["changes-undo", "/api/undo"], ["changes-redo", "/api/redo"]]) {
   $(id).addEventListener("click", () => {
     $(id).disabled = true; // git takes a moment; the office's answer switches the buttons
@@ -2056,6 +2115,7 @@ $("ideas-form").addEventListener("submit", async (e) => {
     input.focus();
     return;
   }
+  await uploading;
   if (await post("/api/ideas", { topic: input.value, files: attached.topic })) clearFiles("topic");
 });
 $("btn-ideas-stop").addEventListener("click", () => post("/api/stop", { agent: "ideator" }));
@@ -2069,6 +2129,7 @@ $("idea-cards").addEventListener("click", (e) => {
 
 $("style-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  await uploading;
   // An empty brief is fine: frontren then works it out from the project and its task.
   if (await post("/api/styles", { brief: $("style-input").value, files: attached.style })) clearFiles("style");
 });
@@ -2119,7 +2180,8 @@ function renderFiles(kind) {
     remove.type = "button";
     remove.textContent = "✕";
     remove.setAttribute("aria-label", S().remove_file(name));
-    remove.addEventListener("click", () => {
+    remove.addEventListener("click", (e) => {
+      if (crossedTwice(e)) return;
       attached[kind].splice(index, 1);
       renderFiles(kind);
     });
@@ -2133,7 +2195,11 @@ function clearFiles(kind) {
   renderFiles(kind);
 }
 
-async function attachFiles(kind, files) {
+function attachFiles(kind, files) {
+  uploading = uploading.then(() => uploadFiles(kind, files));
+}
+
+async function uploadFiles(kind, files) {
   for (const file of files) {
     if (file.size > MAX_FILE_BYTES) {
       toast(S().file_too_big(file.name));
@@ -2205,6 +2271,34 @@ for (const [kind, formId, inputId] of FILE_FORMS) {
     e.preventDefault();
     attachFiles(kind, files);
   });
+}
+
+// The page loads again on F5, when the project changes and when the office starts again. What was
+// typed but not sent is there again after that, with its files: each tab has its own, by project.
+const typedKey = () => `rens-office-typed ${state.project.path}`;
+
+window.addEventListener("pagehide", () => {
+  if (!state?.project) return;
+  const typed = FILE_FORMS.map(([kind, , inputId]) => [kind, inputId, $(inputId).value, attached[kind]]);
+  try {
+    sessionStorage.setItem(typedKey(), JSON.stringify(typed));
+  } catch {
+    // storage can be unavailable (private mode) or full
+  }
+});
+
+function putBackTyped() {
+  let typed = null;
+  try {
+    typed = JSON.parse(sessionStorage.getItem(typedKey()));
+  } catch {
+    // nothing to put back
+  }
+  for (const [kind, inputId, text, files] of typed || []) {
+    $(inputId).value ||= text;
+    attached[kind] = files;
+    renderFiles(kind);
+  }
 }
 
 function sendAutopilot() {
@@ -2318,7 +2412,7 @@ try {
   // keep backren
 }
 
-applyLanguage(lang);
+applyLanguage(document.documentElement.lang); // the server sends the page in the office's language
 setTaskDeveloper(savedDeveloper);
 setTimeMode(savedTime);
 connect();

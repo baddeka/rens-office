@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from reviewer import clean_json
 from reviewer.processes import kill_tree
 
 from .preview import serve
@@ -400,6 +401,7 @@ class _Chrome:
             "--no-default-browser-check",
             "--disable-extensions",
             "--disable-background-networking",
+            "--disable-component-update",  # a browser for a few seconds has no use for updates
             "--disable-sync",
             "--disable-gpu",
             "--hide-scrollbars",
@@ -480,7 +482,7 @@ class _Chrome:
         if text is None:
             return None
         try:
-            message = json.loads(text)
+            message = clean_json.loads(text)
         except ValueError:
             return {}
         return message if isinstance(message, dict) else {}

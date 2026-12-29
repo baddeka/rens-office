@@ -265,7 +265,7 @@ def test_new_files_are_not_sent_twice(repo):
 
     assert ctx.files[0].is_new
     assert "+x = 1" in prompt
-    assert "## new.py\n(new file: every line is in the diff above)" in prompt
+    assert "## new.py\n(new file: its lines are in the diff above)" in prompt
     assert "## new.py\n```" not in prompt
 
 

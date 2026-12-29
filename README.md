@@ -177,9 +177,10 @@ yourself. `--no-bash` turns that off. idearen and frontren read web pages, so tr
 text from the internet; with Autopilot on, a brief reaches a developer before you've read it.
 
 The office listens only on `127.0.0.1` and refuses requests from other sites. It never pushes, and it
-commits every file git doesn't ignore, so keep secrets like `.env` in `.gitignore`. Work you throw
-away, and a copy of every task you accept, stay in that project's git under `refs/rens-office/`, off
-your branches, where a normal `git push` doesn't send them.
+commits every file git doesn't ignore, except `.env` and `.env.local`: keep other secrets in
+`.gitignore`. When you accept a task, the project's own pre-commit hook has its say first. Work you
+throw away, and a copy of every task you accept, stay in that project's git under `refs/rens-office/`,
+off your branches, where a normal `git push` doesn't send them.
 
 Updates come only as tagged releases, never straight from `main`, and only after you've seen what
 changed and said yes. `RENS_OFFICE_UPDATE=no` turns the check off, `=yes` skips the question. To
@@ -196,8 +197,8 @@ when they change outside the office.
 | `--open` | open the office in the browser once it's up |
 | `--projects DIR` | where projects live (default `Documents/Rens Projects`) |
 | `--workspace DIR` | open this folder right away instead of the project list |
-| `--port N` | default 8000; the preview uses the next one |
-| `--lang en\|ru` | language of the page and the agents (default: the last one you picked) |
+| `--port N` | default 8000, or the next free one; the preview uses the one after it |
+| `--lang en\|ru` | language of the page and the agents (default: the last one you picked; at first, your browser's) |
 | `--model M`, `--effort E` | defaults for agents left on *auto* |
 | `--no-bash` | developers can't run shell commands |
 | `--no-skills` | agents run without the office's skills |

@@ -38,9 +38,11 @@ class Changes:
     """The change since the task began: read it, throw it away, bring it back."""
 
     def _mark_start(self) -> None:
-        """Remembers the project's files as a task begins; called under the lock."""
+        """Remembers the project's files as a task begins; called under the lock. Repositories inside
+        the project are no part of them, so the message names the ones that are there."""
         try:
-            self.start = self._keep_tree(self._tree_now(), "HEAD", "office: the files as the task began", START_REF)
+            message = "\n".join(["office: the files as the task began", "", *self._inner_repos()])
+            self.start = self._keep_tree(self._tree_now(), "HEAD", message, START_REF)
         except context.ContextError:
             self.start = None  # the last accepted commit stands in for it, so the task still starts
 
@@ -89,6 +91,7 @@ class Changes:
                 "verdict": self.verdict,
                 "reply": self.desks[self.owner].reply,
                 "question": self.question,
+                "unfinished": self.unfinished,
                 "start": self.start,
                 "commit": work,
                 "ref": ref,
@@ -98,6 +101,7 @@ class Changes:
             }
             self.task = None
             self.task_title = None
+            self.unfinished = None
             self.verdict = None
             self.queue_on = False  # the next task would be the end of bringing this one back
             self._drop_question()
@@ -137,6 +141,7 @@ class Changes:
             self.task_title = thrown["title"]
             self.owner = thrown["owner"]
             self.verdict = thrown["verdict"]
+            self.unfinished = thrown.get("unfinished")
             self.start = thrown["start"]
             self.thrown = None
             for idea in self.ideas or []:
@@ -159,7 +164,7 @@ class Changes:
         Leaves git's index at that commit too. With `set_aside`, moves what is left over and would
         now count as new out of the project, and returns the paths moved.
         """
-        self._git("add", "-A")  # so git knows the new files too, and removes them itself
+        self._add_all()  # so git knows the new files too, and removes them itself
         self._git("read-tree", "--reset", "-u", commit)
         if not set_aside:
             return []
@@ -168,7 +173,13 @@ class Changes:
             self.workspace, "ls-files", "--others", "--exclude-standard", "--directory", "--no-empty-directory", "-z"
         )
         paths = [path.rstrip("/") for path in left.split("\0") if path]
-        return [path for path in paths if _move(self.workspace / path, self.workspace / THROWN_DIR / path)]
+        # A repository that was inside the project before the task is the user's, and stays where it is.
+        theirs = self._git("log", "-1", "--format=%b", commit).splitlines() if self.start else self._inner_repos()
+        return [
+            path for path in paths
+            if not any(repo == path or repo.startswith(f"{path}/") for repo in theirs)
+            and _move(self.workspace / path, self.workspace / THROWN_DIR / path)
+        ]
 
     def _match_style(self) -> None:
         """The style marked as chosen is the one DESIGN.md holds, now that the file may be another."""

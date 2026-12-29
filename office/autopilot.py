@@ -6,6 +6,7 @@ from __future__ import annotations
 from reviewer.context import ContextError
 
 from .core import Busy
+from .repo import HookRefused
 from .team import MAX_ROUNDS
 
 
@@ -35,7 +36,7 @@ class Autopilot:
             self._log_entry("office", "auto", self._t("autopilot_off"))
         self._emit_state()
         if turned_on:
-            # Pick up from wherever the work is now: a task in progress, the queue, or ideas.
+            # Pick up from wherever the work is now: a task in progress or cut short, the queue, or ideas.
             self._queue_step()
             self._autopilot_handoff()
 
@@ -49,7 +50,9 @@ class Autopilot:
             if self.question:
                 return  # the developer who asked goes on when the user has answered
             verdict = self.verdict
-            if verdict is None or verdict.get("sent"):
+            if self.unfinished:
+                action = "go_on"
+            elif verdict is None or verdict.get("sent"):
                 action = "review"
             elif verdict["approved"] and self.queue:
                 action = "next"
@@ -67,7 +70,9 @@ class Autopilot:
             rounds, limit, title = pilot["round"], pilot["max_rounds"], self.task_title
 
         try:
-            if action == "review":
+            if action == "go_on":
+                self.go_on(auto=True)
+            elif action == "review":
                 self.request_review(auto=True)
             elif action == "rework":
                 self._log_entry("office", "auto", self._t("autopilot_round", round=rounds, max=limit))
@@ -82,6 +87,8 @@ class Autopilot:
                 self._log_entry("office", "auto", self._t("autopilot_limit", max=limit))
                 self._emit_state()
                 self._notice("problem", "reviewer", "notice_limit", title=title, max=limit)
+        except HookRefused:
+            self._autopilot_step()  # the hook's word is in the notes now, so the work goes back
         except (Busy, ValueError):
             # Someone else started something in between; the next finished run steps again.
             pass

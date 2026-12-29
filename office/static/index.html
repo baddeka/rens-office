@@ -68,7 +68,7 @@
     </section>
   </main>
 
-  <main class="layout" id="office-view">
+  <main class="layout" id="office-view" hidden>
     <section class="office-col">
       <div class="room">
         <div class="stage" id="stage">
@@ -209,6 +209,10 @@
           <p class="queue-note" id="queue-note"></p>
         </section>
         <p class="hint" id="hint"></p>
+        <p class="thrown" id="unfinished" hidden>
+          <span data-i18n="unfinished">The work was interrupted, so it is not finished yet.</span>
+          <button type="button" class="link" id="btn-go-on" data-i18n="btn_go_on">Continue</button>
+        </p>
         <p class="thrown" id="thrown" hidden>
           <span id="thrown-text"></span>
           <button type="button" class="link" id="btn-bring-back" data-i18n="btn_bring_back">Bring it back</button>

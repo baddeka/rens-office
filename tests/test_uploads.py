@@ -40,6 +40,18 @@ def test_upload_names_stay_inside_the_folder(name, saved):
     assert safe_file_name(name) == saved
 
 
+@pytest.mark.parametrize("name", ["n" * 140 + ".pdf", "家" * 80 + ".pdf", "x" * 99 + " y", "a" * 99 + ". b" * 5])
+def test_a_long_name_can_be_attached_twice(fake_claude, tmp_path, name):
+    office = Office(tmp_path / "ws")
+    names = [office.save_upload(name, b64(b"one")), office.save_upload(name, b64(b"two"))]
+
+    office.start_task("read them", files=names)
+    office.wait_idle()
+
+    prompt = fake_claude()[0]["prompt"]
+    assert len(set(names)) == 2 and all(f"- {tmp_path / 'ws' / UPLOADS_DIR / saved}" in prompt for saved in names)
+
+
 def test_uploads_must_be_readable_and_not_too_big(tmp_path, monkeypatch):
     office = Office(tmp_path / "ws")
     with pytest.raises(ValueError):
@@ -105,10 +117,11 @@ def test_the_idea_maker_gets_the_attached_files(fake_claude, tmp_path):
     assert f"- {tmp_path / 'ws' / UPLOADS_DIR / name}" in fake_claude()[0]["prompt"]
 
 
-@pytest.mark.parametrize("files", [["missing.png"], ["../app.py"], "design.png", [1]])
+@pytest.mark.parametrize("files", [["missing.png"], ["../../app.py"], "design.png", [1]])
 def test_a_task_names_only_uploaded_files(tmp_path, files):
     office = Office(tmp_path / "ws")
     (tmp_path / "ws" / "app.py").write_text("x = 1\n")
+    (tmp_path / "ws" / UPLOADS_DIR).mkdir(parents=True)
 
     with pytest.raises(ValueError):
         office.start_task("x", files=files)

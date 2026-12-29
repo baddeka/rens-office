@@ -4,19 +4,24 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import errno
 import json
+import os
 import queue
 import re
 import signal
 import socket
 import sys
 import threading
+import urllib.request
 import webbrowser
 from http import HTTPStatus
+from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from reviewer import clean_json
 from reviewer.context import ContextError
 from reviewer.llm import EFFORTS
 
@@ -33,7 +38,14 @@ STATIC_DIR = Path(__file__).parent / "static"
 STATIC_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2"}
 LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 WILDCARD_HOSTS = {"", "0.0.0.0", "::"}
+# Where the office is, unless --port says otherwise: the next ones are for when another program has
+# the first. Every other one, because the open project's page has the port after the office's.
+PORTS = range(8000, 8020, 2)
 HEARTBEAT_SECONDS = 15
+# Every start of the office opens a tab, and an open page holds a connection for its events. A browser
+# has six for one address, so a few forgotten tabs would leave none for a button or a new page. Past
+# this many, the pages that nobody is looking at let theirs go until someone does.
+MANY_PAGES = 4
 # The largest request body: an uploaded file of 20 MB is about 27 MB once it is base64 in JSON.
 MAX_BODY_BYTES = 28 * 1024 * 1024
 # The model and effort picked for each agent on the page, kept between starts.
@@ -41,7 +53,9 @@ CHOICES_FILE = Path.home() / ".rens-office.json"
 # A client that stops reading (a sleeping laptop, a phone with the page in the background) is
 # dropped after this long, instead of holding a thread and piling up events. Above the heartbeat.
 SOCKET_TIMEOUT_SECONDS = 60
-FORBIDDEN_HOST = "forbidden host: open the page by an allowed name, or start ai-office with --allow-host NAME"
+FORBIDDEN_HOST = "forbidden host: open the page by an allowed name, or start rens-office with --allow-host NAME"
+# What ends the office: Ctrl+C, `kill`, and a closed terminal window.
+STOP_SIGNALS = [getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)]
 
 
 def allowed_hosts(bind_host: str, extra: list[str] | None = None) -> set[str]:
@@ -60,6 +74,10 @@ def page_url(bind_host: str, port: int) -> str:
 
 
 class OfficeServer(ThreadingHTTPServer):
+    # Elsewhere this frees the port of an office that has just ended. On Windows it means sharing the
+    # port, so a second office would start beside the first and both would work in the same project.
+    allow_reuse_address = os.name != "nt"
+
     def handle_error(self, request, client_address):
         # A browser that closes a tab or reloads drops its connections, which arrives as a reset
         # (WinError 10054 on Windows) or a broken pipe. Nothing went wrong, so no traceback.
@@ -83,8 +101,42 @@ def server_class(bind_host: str) -> type[ThreadingHTTPServer]:
     return OfficeServer6 if ":" in bind_host else OfficeServer
 
 
+class AlreadyRunning(Exception):
+    """An office is there already, at this address."""
+
+
+def listen(bind_host: str, ports, handler) -> ThreadingHTTPServer:
+    """The office's server, on the first of `ports` that no other program has."""
+    for port in ports:
+        try:
+            return server_class(bind_host)((bind_host, port), handler)
+        except OSError as e:
+            if e.errno not in (errno.EADDRINUSE, errno.EACCES):
+                raise  # it is about the address, and no other port would help
+            address = page_url(bind_host, port)
+            if _is_office(address):
+                raise AlreadyRunning(address) from None
+            if port == ports[-1]:
+                raise
+    raise AssertionError("no ports to try")
+
+
+def _is_office(address: str) -> bool:
+    """Whether the program that has this address is a Rens Office, going by the page it serves."""
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # a proxy does not know this machine
+    try:
+        with direct.open(address, timeout=3) as page:
+            return b"<title>Rens Office" in page.read(4096)
+    except (OSError, HTTPException):
+        return False
+
+
 def _stop_serving(signum, frame):
-    # Ends serve_forever() the way Ctrl+C does, so the agents are stopped on the way out.
+    """Ends serve_forever(), and the agents are stopped on the way out. Only the first signal does it:
+    a second Ctrl+C, or the next one from a closing window, would cut that short, and the agents,
+    which have sessions of their own, would go on working with no office."""
+    for name in STOP_SIGNALS:
+        signal.signal(name, lambda *_: None)
     raise KeyboardInterrupt
 
 
@@ -101,7 +153,14 @@ def serve_pages(office, bind_host: str, port: int, hosts: set[str]) -> Threading
         return preview.serve(root, bind_host, 0, hosts, server_class(bind_host))
 
 
+def _utf8(data: dict) -> bytes:
+    """Data as JSON for the page. A file name can hold bytes that are no text; they become "?"."""
+    return json.dumps(data, ensure_ascii=False).encode("utf-8", "replace")
+
+
 def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
+    pages: list[queue.Queue] = []  # the open pages' events, on the project list or in the office
+
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
         timeout = SOCKET_TIMEOUT_SECONDS
@@ -120,7 +179,10 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
 
         def _origin_allowed(self) -> bool:
             origin = self.headers.get("Origin")
-            return origin is None or urlsplit(origin).netloc == self.headers.get("Host")
+            try:
+                return origin is None or urlsplit(origin).netloc == self.headers.get("Host")
+            except ValueError:
+                return False
 
         def _send(self, status: int, body: bytes, content_type: str) -> None:
             self.send_response(status)
@@ -132,13 +194,12 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             self.wfile.write(body)
 
         def _json(self, status: int, data: dict) -> None:
-            self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json")
+            self._send(status, _utf8(data), "application/json")
 
         def do_GET(self):
             if not self._host_allowed():
                 return self._json(HTTPStatus.FORBIDDEN, {"error": FORBIDDEN_HOST})
-            address = urlsplit(self.path)
-            path = address.path
+            path, _, query = self.path.partition("?")
             if path == "/api/state":
                 return self._json(HTTPStatus.OK, projects.snapshot())
             if path == "/api/events":
@@ -151,7 +212,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 return self._json(HTTPStatus.OK, projects.room())
             if path == "/api/changes":
                 # Of the task in progress, or of an accepted one, named by its commit.
-                return self._changes(parse_qs(address.query).get("commit", [None])[0])
+                return self._changes(parse_qs(query).get("commit", [None])[0])
             if path.startswith("/preview/"):
                 # A screenshot from the office's last look at the open project's page.
                 office = projects.office
@@ -165,7 +226,12 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             # One plain file name: no folders, and no backslashes, which Windows reads as folders.
             if not re.fullmatch(r"\w[\w-]*\.\w+", name) or file.suffix not in STATIC_TYPES or not file.is_file():
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-            self._send(HTTPStatus.OK, file.read_bytes(), STATIC_TYPES[file.suffix])
+            content = file.read_bytes()
+            if name == "index.html":
+                projects.greet(self.headers.get("Accept-Language", ""))
+                # In the office's language from the start: the page has it before the state comes.
+                content = content.replace(b'<html lang="en">', f'<html lang="{projects.lang}">'.encode(), 1)
+            self._send(HTTPStatus.OK, content, STATIC_TYPES[file.suffix])
 
         def _changes(self, commit: str | None) -> None:
             """What the agents changed in a task, for the page to show."""
@@ -195,8 +261,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 if length > MAX_BODY_BYTES:
                     self.close_connection = True  # the body stays unread, so the connection can't be reused
                     return self._json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "request too large"})
-                body = json.loads(self.rfile.read(length) or b"{}") if length > 0 else {}
-            except ValueError:  # a bad length or bad JSON
+                body = clean_json.loads(self.rfile.read(length) or b"{}") if length > 0 else {}
+            except (ValueError, RecursionError):  # a bad length or bad JSON
                 self.close_connection = True
                 return self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid JSON"})
             if not isinstance(body, dict):
@@ -210,7 +276,8 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
 
             actions = {
                 "/api/projects/new": lambda: projects.create(str(body.get("name", ""))),
-                "/api/projects/open": lambda: projects.open(Path(str(body.get("path", "")))),
+                # Windows puts quotes around a path that is copied from a folder's menu.
+                "/api/projects/open": lambda: projects.open(str(body.get("path", "")).strip().strip('"')),
                 "/api/projects/close": projects.close,
                 "/api/lang": lambda: projects.set_language(str(body.get("lang", ""))),
                 "/api/looks": lambda: projects.set_looks(body.get("looks")),
@@ -223,6 +290,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 "/api/review": lambda: office().request_review(),
                 "/api/rework": lambda: office().send_rework(),
                 "/api/accept": lambda: office().accept(),
+                "/api/go-on": lambda: office().go_on(),
                 "/api/throw-away": lambda: office().throw_away(),
                 "/api/bring-back": lambda: office().bring_back(),
                 "/api/stop": lambda: office().stop(str(body.get("agent", ""))),
@@ -251,7 +319,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                     body.get("enabled") is True, body.get("max_rounds")
                 ),
             }
-            action = actions.get(urlsplit(self.path).path)
+            action = actions.get(self.path.partition("?")[0])
             if action is None:
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             try:
@@ -277,6 +345,10 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 q, backlog, leave = projects.wait_for_project(), [], projects.stop_waiting
             else:
                 (q, backlog), leave = office.subscribe(), office.unsubscribe
+            pages.append(q)
+            if len(pages) > MANY_PAGES:
+                for page in list(pages):
+                    page.put({"type": "rest"})
             try:
                 self._sse({"type": "state", "state": projects.snapshot()})
                 for entry in backlog:
@@ -290,11 +362,12 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             except OSError:
                 pass  # the page went away (a closed tab, a dropped connection)
             finally:
+                pages.remove(q)
                 leave(q)
                 self.close_connection = True
 
         def _sse(self, event: dict) -> None:
-            self.wfile.write(f"data: {json.dumps(event, ensure_ascii=False)}\n\n".encode())
+            self.wfile.write(b"data: " + _utf8(event) + b"\n\n")
             self.wfile.flush()
 
     return Handler
@@ -311,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         help="folder that holds the projects, one folder each (default: %(default)s)",
     )
     p.add_argument("--workspace", help="open this project folder at start, instead of the project list")
-    p.add_argument("--port", type=int, default=8000)
+    p.add_argument("--port", type=int, help="default: 8000, or the next free one if another program has it")
     p.add_argument("--host", default="127.0.0.1", help="address to listen on (default: 127.0.0.1)")
     p.add_argument(
         "--allow-host",
@@ -340,10 +413,6 @@ def main(argv: list[str] | None = None) -> int:
 
     bind_host = args.host.strip("[]")
     hosts = allowed_hosts(bind_host, args.allow_host)
-    # The open project's page, served for the user on a port of its own: a page built by an agent
-    # must not share an origin with the office, which would let its scripts give the office orders.
-    pages = None if args.no_preview else serve_pages(lambda: projects.office, bind_host, args.port + 1, hosts)
-
     # Taste Skill, frontren's design skill: fetched once into the cache, else frontren's own skills.
     design_plugin = None if args.no_skills else taste.ensure()
 
@@ -362,38 +431,40 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     saved_lang = load_setting(CHOICES_FILE, "lang")
-    lang = args.lang or (saved_lang if saved_lang in LANGUAGES else "en")
+    lang = args.lang or (saved_lang if saved_lang in LANGUAGES else None)
     projects = Projects(Path(args.projects).expanduser().resolve(), open_office, lang=lang, settings_file=CHOICES_FILE)
+    ports = PORTS if args.port is None else [args.port]
+    try:
+        server = listen(bind_host, ports, make_handler(projects, hosts))
+    except AlreadyRunning as running:
+        # A second click on the shortcut shows the office that is there.
+        print(t(projects.lang, "already_running", address=running))
+        if args.open:
+            webbrowser.open(str(running))
+        return 0
+    except OSError as e:
+        print(f"rens-office: cannot listen on port {ports[0]}: {e.strerror or e}", file=sys.stderr)
+        return 1
+    # The open project's page, served for the user on a port of its own: a page built by an agent
+    # must not share an origin with the office, which would let its scripts give the office orders.
+    pages = None if args.no_preview else serve_pages(lambda: projects.office, bind_host, server.server_port + 1, hosts)
     if args.workspace:
         try:
-            projects.open(Path(args.workspace))
+            projects.open(args.workspace, new=True)
         except (ValueError, ContextError) as e:
             print(f"rens-office: {e}", file=sys.stderr)
             return 2
-
-    try:
-        server = server_class(bind_host)((bind_host, args.port), make_handler(projects, hosts))
-    except OSError as e:
-        # Most often the office is already running: a second click on its shortcut shows that one.
-        print(f"rens-office: cannot listen on port {args.port}: {e.strerror or e}", file=sys.stderr)
-        projects.shutdown()
-        if pages is not None:
-            pages.shutdown()
-            pages.server_close()
-        if args.open:
-            webbrowser.open(page_url(bind_host, args.port))
-        return 1
     address = page_url(bind_host, server.server_port)
+    if args.port is None and server.server_port != ports[0]:
+        print(t(projects.lang, "port_taken", port=ports[0]))
     print(f"Rens Office: {address}  (projects: {projects.root})")
     threading.Thread(target=_say_if_claude_is_not_ready, args=(projects.lang,), daemon=True).start()
     if args.open:
         threading.Timer(0.5, webbrowser.open, [address]).start()
     if bind_host not in LOOPBACK_NAMES:
         print("warning: listening beyond this machine; anyone who can reach it can run the developers", file=sys.stderr)
-    # `kill` and a closed terminal must stop the agents too: in their own sessions, they never hear it.
-    for name in ("SIGTERM", "SIGHUP"):
-        if hasattr(signal, name):
-            signal.signal(getattr(signal, name), _stop_serving)
+    for name in STOP_SIGNALS:
+        signal.signal(name, _stop_serving)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

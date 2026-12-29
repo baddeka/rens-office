@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -24,6 +25,9 @@ BLOCKING = {"critical", "major"}
 
 # Keeps the request comfortably inside the 1M-token context window.
 MAX_PROMPT_CHARS = 2_500_000
+# Claude Code's window can be a fifth of that, and its reviewer opens the files it needs by itself: a
+# change gets this much of the request, and one file's part of the diff no more than a fifth of it.
+CLAUDE_CODE_ROOM = 300_000
 
 SYSTEM_PROMPT = """\
 You are a senior code reviewer. You review a change and report every real defect you find.
@@ -137,11 +141,34 @@ def build_prompt(
         if f.content is None:
             parts.append(f"## {f.path}\n(not shown: {f.skipped_reason})")
         elif f.is_new and ctx.diff:
-            parts.append(f"## {f.path}\n(new file: every line is in the diff above)")
+            parts.append(f"## {f.path}\n(new file: its lines are in the diff above)")
         else:
             parts.append(f"## {f.path}\n{_fenced(f.content)}")
 
     return "\n".join(parts)
+
+
+def shortened(ctx: ReviewContext, room: int = CLAUDE_CODE_ROOM) -> ReviewContext:
+    """The change in at most about `room` characters, for a reviewer that can open the files itself.
+    The diff goes first, then the changed files' contents; what has no room is named, not dropped."""
+    if len(ctx.diff) + sum(len(f.content or "") for f in ctx.files if not f.is_new) <= room:
+        return ctx
+    parts, most = [], room // 5
+    for part in re.split(r"(?m)^(?=diff --git )", ctx.diff):  # a file's own lines never start like that
+        fits = part[: min(most, room)]
+        if len(fits) < len(part):
+            # Cut at the end of a line; of a part with no room at all, its first line stays.
+            fits = part[: max(fits.rfind("\n"), part.find("\n")) + 1] + "(the rest is left out: open the file)\n"
+        room = max(room - len(fits), 0)
+        parts.append(fits)
+    files = []
+    for f in ctx.files:
+        if f.content is not None and not f.is_new:
+            if len(f.content) > room:
+                f = replace(f, content=None, skipped_reason="left out to keep this short: open it")
+            room -= len(f.content or "")
+        files.append(f)
+    return replace(ctx, diff="".join(parts), files=files)
 
 
 def _fenced(text: str, info: str = "") -> str:
@@ -198,7 +225,7 @@ def review(
     if not ctx.diff and not ctx.files:
         raise ReviewError("nothing to review: no changes found")
 
-    prompt = build_prompt(ctx, instructions, previous, developer_reply)
+    prompt = build_prompt(shortened(ctx) if backend == "claude-code" else ctx, instructions, previous, developer_reply)
     if len(prompt) > MAX_PROMPT_CHARS:
         raise ReviewError(
             f"the change is too large to review in one request ({len(prompt):,} characters); "
