@@ -37,17 +37,24 @@ def test_a_computer_without_claude_code(origin, newest, person, tmp_path):  # no
         command = ["sh", "-c", f"cat '{ROOT / 'install.sh'}' | sh"]
     window = Terminal(command, cwd=tmp_path, env=person)
     try:
-        window.wait_for("Sign in to Claude", SETTING_UP)
+        window.wait_for("Starting the office" if os.environ.get("RENS_OFFICE_NO_SIGN_IN") else "Sign in to Claude", 120)
         time.sleep(15)
-    finally:
-        print(window.shown)
-    before = len(window.shown)
-    window.press("\x03")
-    time.sleep(10)
-    print("-------- after Ctrl+C\n" + window.shown[before:])
+    except AssertionError as e:
+        missed = e
+    else:
+        missed = None
+        window.press("\x03")
+        time.sleep(10)
+    print(window.shown)
     window.close()
 
     programs = home / ".local" / "bin"
+    if not WINDOWS:
+        tries = "".join(f"echo '--- claude auth status --json {how}'; claude auth status --json {how}; echo \"[exit $?]\"; "
+                        for how in ("", "</dev/tty", "</dev/null", "<&1", "</dev/tty | cat", "<&1 | cat"))
+        tried = Terminal(["sh", "-c", f"PATH='{programs}':$PATH; {tries} echo all done"], cwd=tmp_path, env=person)
+        print(tried.wait_for("all done", 120))
+        tried.close()
     folder = home / "rens-office"
     print(sorted(p.name for p in programs.iterdir()))
     env = {**person, "PATH": f"{programs}{os.pathsep}{person['PATH']}"}
@@ -75,6 +82,7 @@ def test_a_computer_without_claude_code(origin, newest, person, tmp_path):  # no
             for log in (home / "Rens Projects").glob("*/.rens-office/*.jsonl"):
                 print(log.name, log.read_text(encoding="utf-8"))
             assert signed == {"installed": True, "signed_in": False}
+            assert missed is None
             assert state["agents"]["frontend"]["status"] == "idle"
         finally:
             office.kill()
