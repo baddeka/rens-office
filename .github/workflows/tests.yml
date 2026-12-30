@@ -25,6 +25,25 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: python -m pytest -q
 
+  # The office installed, updated and started from a terminal, the way people do it.
+  launchers:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the updates start from older versions
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q -rP tests/test_update.py tests/test_launchers.py
+        env:
+          RENS_OFFICE_TRY_LAUNCHERS: "1"
+
   scripts:
     runs-on: ubuntu-latest
     steps:

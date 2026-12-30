@@ -7,8 +7,8 @@ set "PATH=%USERPROFILE%\.local\bin;%PATH%"
 rem A new release only after you see what changed and say yes; then the new launcher starts.
 call "%~dp0scripts\update.cmd" & if defined RENS_OFFICE_RESTART "%~f0" %*
 rem Padded to the old top's length: old launchers read on here after their last git pull.
-rem-----------------------------------------------------------------------------
-rem-----------------------------------------------------------------------------
+rem ----------------------------------------------------------------------------
+rem ----------------------------------------------------------------------------
 rem uv brings its own Python, so nothing else needs installing; without it, the installed Python 3.11+ does.
 where uv >nul 2>nul
 if errorlevel 1 goto :system_python

@@ -40,8 +40,10 @@ rens_update() {
       read -r answer || answer=n
       ;;
   esac
+  # Enter is a yes; whatever is not clearly one, in any language, changes nothing.
   case "$answer" in
-    [nN]*) echo "Keeping this version."; return 0 ;;
+    "" | [yY]* | 1 | д | Д | да | Да | ДА) ;;
+    *) echo "Keeping this version."; return 0 ;;
   esac
 
   if git -c advice.detachedHead=false checkout --quiet "$latest"; then

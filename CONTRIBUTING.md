@@ -16,11 +16,15 @@ The tests use a stand-in for the `claude` command (`tests/fake_claude.py`), so t
 cost nothing. Tests that look at pages in a browser run when Chrome, Edge or Chromium is installed
 and are skipped otherwise.
 
+The launchers and installers are tried for real, in a terminal, on Windows, macOS and Linux by CI. Here
+`RENS_OFFICE_TRY_LAUNCHERS=1 python -m pytest -q tests/test_launchers.py` does it; it fetches Python packages.
+
 ## Where things are
 
 - `office/agents.py` puts the office together from one module per concern; its docstring lists them
   (`team.py` for the agents and their prompts, `build.py`, `changes.py`, `review.py`, `memory.py` and so on).
-- `office/server.py` serves the page; `office/static/` is the page and the pixel office.
+- `office/server.py` serves the page; `office/static/` is the page and the pixel office. The files are read
+  when the office starts, so start it again to see a change in them.
 - `office/skills/` holds each agent's skills, as Claude Code plugins.
 - `reviewer/` is the review engine, also usable alone as `ai-review`.
 
