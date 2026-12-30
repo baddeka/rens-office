@@ -213,7 +213,9 @@ class ClaudeCodeRun:
             detail = other[-1] if other else f"exit code {returncode}"
             raise ClaudeCodeError(f"Claude Code exited without a result: {detail}")
         if result.get("is_error"):
-            raise ClaudeCodeError(f"Claude Code error: {result.get('result') or result.get('subtype')}")
+            said = str(result.get("result") or result.get("subtype"))
+            # "/login" is a command of Claude Code's own window.
+            raise ClaudeCodeError(f"Claude Code error: {said.replace('run /login', 'run `claude auth login` in a terminal')}")
 
         models = list((result.get("modelUsage") or {}).keys())
         return RunResult(

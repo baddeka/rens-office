@@ -180,8 +180,8 @@ MESSAGES = {
         "port_taken": "Port {port} belongs to another program, so the office is at another address this time.",
         "claude_missing": "Claude Code is not installed, so the agents can't work yet. Install it from "
         "https://code.claude.com, sign in with `claude auth login`, then reload the page.",
-        "claude_signed_out": "Nobody is signed in to Claude Code on this computer. Run `claude auth login` in a "
-        "terminal, sign in with your own Claude account, then reload the page.",
+        "claude_signed_out": "Nobody is signed in to Claude Code on this computer. Start the office again and sign in "
+        "with your own Claude account when the browser opens. Or run `claude auth login` in a terminal and reload the page.",
         "bad_rounds": "Rounds must be between 1 and 10",
         # prompts for the developers
         "may_ask": (
@@ -448,8 +448,8 @@ MESSAGES = {
         "port_taken": "Порт {port} занят другой программой, поэтому сейчас у офиса другой адрес.",
         "claude_missing": "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с "
         "https://code.claude.com, войди командой `claude auth login` и обнови страницу.",
-        "claude_signed_out": "На этом компьютере никто не вошёл в Claude Code. Выполни в терминале "
-        "`claude auth login`, войди в свой аккаунт Claude и обнови страницу.",
+        "claude_signed_out": "На этом компьютере никто не вошёл в Claude Code. Запусти офис заново и войди в свой "
+        "аккаунт Claude, когда откроется браузер. Или выполни в терминале `claude auth login` и обнови страницу.",
         "bad_rounds": "Число раундов: от 1 до 10",
         "may_ask": (
             "Прежде чем что-то менять, проверь, не пропущено ли в запросе то, что знает только пользователь: размер, "

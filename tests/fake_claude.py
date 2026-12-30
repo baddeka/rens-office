@@ -6,10 +6,10 @@ return when called with the review schema), FAKE_CLAUDE_IDEAS (the ideas to retu
 with the ideas schema), FAKE_CLAUDE_STYLES (the style directions), FAKE_CLAUDE_PAGE (a file the
 developer writes as index.html), FAKE_CLAUDE_WRITE (name=content, another file it writes),
 FAKE_CLAUDE_SKILL (a skill the developer loads), FAKE_CLAUDE_ASK (a question the developer ends with,
-its options on the lines below, unless the prompt has it already), FAKE_CLAUDE_FAIL, FAKE_CLAUDE_NOISE
-(bytes of stderr to write first), FAKE_CLAUDE_HANG (a file to write the pid of a child process to before
-waiting forever, like a developer running a server), FAKE_CLAUDE_LEAVES (a file to write the pid of a
-server to that it leaves running, in a session of its own and with the output still open),
+its options on the lines below, unless the prompt has it already), FAKE_CLAUDE_FAIL (say, "signed out"),
+FAKE_CLAUDE_NOISE (bytes of stderr to write first), FAKE_CLAUDE_HANG (a file to write the pid of a
+child process to before waiting forever, like a developer running a server), FAKE_CLAUDE_LEAVES (a file
+to write the pid of a server to that it leaves running, in a session of its own and with the output still open),
 FAKE_CLAUDE_RATE_LIMIT (the rate_limit_info of a rate_limit_event to report) and FAKE_CLAUDE_LIMIT_WAIT
 (when a used-up limit resets, a Unix time, which it says it waits for before it goes on).
 
@@ -110,6 +110,9 @@ if leaves := os.environ.get("FAKE_CLAUDE_LEAVES"):
     server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True)
     Path(leaves).write_text(str(server.pid))
 
+if os.environ.get("FAKE_CLAUDE_FAIL") == "signed out":
+    emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in \u00b7 Please run /login"})
+    sys.exit(1)
 if os.environ.get("FAKE_CLAUDE_FAIL"):
     print("boom", file=sys.stderr)
     sys.exit(1)
