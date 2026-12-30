@@ -33,7 +33,7 @@ START_MENU = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
 
 # What a shell says when it can't make sense of a line, and Python when the office fails or has pages of warnings.
 COMPLAINTS = re.compile(r"not recognized|syntax of the command|unexpected at this time|cannot find|not found|"
-                        r"Traceback|[Ss]yntax error|could not be set up|Could not|cannot be found|Cannot bind|Warning")
+                        r"Traceback|[Ss]yntax error|could not be set up|Could not|CategoryInfo|Warning")
 
 
 def git(cwd, *args) -> str:
@@ -187,9 +187,12 @@ def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, per
     assert not COMPLAINTS.search(close(window))
 
 
-def started_by_itself(folder: Path) -> None:
-    """Waits for the office a shortcut opened in a window of its own, looks at its page, and ends it."""
-    deadline = time.monotonic() + SETTING_UP
+def try_shortcut(place: str, person: dict) -> None:
+    """Opens the shortcut in this folder on Windows, looks at the page of the office it starts, and ends that."""
+    # A shortcut that is not there opens a message, which waits for somebody to close it.
+    subprocess.run(["cmd.exe", "/c", "start", "", str(Path(person["HOME"]) / place / "Rens Office.lnk")], env=person,
+                   check=True, timeout=30)
+    deadline = time.monotonic() + 60
     while True:
         try:
             with urllib.request.urlopen("http://127.0.0.1:8000", timeout=5) as answer:
@@ -221,10 +224,13 @@ def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
     assert f"Release {newest}" in said and not COMPLAINTS.search(said)
 
     if WINDOWS:
-        for place in ("Desktop", START_MENU):
-            subprocess.run(["cmd.exe", "/c", "start", "", str(Path(person["HOME"]) / place / "Rens Office.lnk")], env=person,
-                           check=True)
-            started_by_itself(folder)
+        try_shortcut("Desktop", person)
+        try_shortcut(START_MENU, person)
+        # The other way to one, for a copy that was cloned by hand.
+        (Path(person["HOME"]) / "Desktop/Rens Office.lnk").unlink()
+        subprocess.run(["cmd.exe", "/c", str(folder / "Add desktop shortcut.bat")], env=person, check=True, timeout=60,
+                       stdin=subprocess.DEVNULL)
+        try_shortcut("Desktop", person)
     elif sys.platform == "darwin":
         assert str(folder / LAUNCHER) in (Path(person["HOME"]) / "Desktop/Rens Office.command").read_text()
     else:
