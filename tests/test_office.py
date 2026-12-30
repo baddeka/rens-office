@@ -99,6 +99,13 @@ def test_claude_code_run_reports_crash(fake_claude, tmp_path, monkeypatch):
         ClaudeCodeRun("x", cwd=tmp_path, tools=[]).run()
 
 
+def test_who_is_not_signed_in_is_told_what_to_run(fake_claude, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_CLAUDE_FAIL", "signed out")
+
+    with pytest.raises(claude_code.ClaudeCodeError, match="Not logged in · Please run `claude auth login` in a terminal"):
+        ClaudeCodeRun("x", cwd=tmp_path, tools=[]).run()
+
+
 def test_claude_code_run_survives_large_stderr_and_prompt(fake_claude, tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_CLAUDE_NOISE", str(1 << 20))
     prompt = "x" * (1 << 20)

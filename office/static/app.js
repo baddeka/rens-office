@@ -112,7 +112,7 @@ const STRINGS = {
     offline: "offline",
     older_office: "This office was opened before the update, so it is still the old version. When the agents are done, close its terminal window and start Rens Office again.",
     claude_missing: "Claude Code isn't installed, so the agents can't work yet. Install it from code.claude.com, sign in with `claude auth login`, then reload this page.",
-    claude_signed_out: "Nobody is signed in to Claude Code on this computer. Run `claude auth login` in a terminal, sign in with your own Claude account, then reload this page.",
+    claude_signed_out: "Nobody is signed in to Claude Code on this computer. Start the office again and sign in with your own Claude account when the browser opens. Or run `claude auth login` in a terminal and reload this page.",
     task_placeholder: {
       backend: "For example: an API that keeps notes in SQLite, with tests",
       frontend: "For example: a landing page for the timer, phone first",
@@ -339,7 +339,7 @@ const STRINGS = {
     offline: "нет связи",
     older_office: "Этот офис открыт ещё до обновления, поэтому он старой версии. Когда агенты закончат, закрой его окно терминала и запусти Rens Office снова.",
     claude_missing: "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с code.claude.com, войди командой `claude auth login` и обнови страницу.",
-    claude_signed_out: "На этом компьютере никто не вошёл в Claude Code. Выполни в терминале `claude auth login`, войди в свой аккаунт Claude и обнови страницу.",
+    claude_signed_out: "На этом компьютере никто не вошёл в Claude Code. Запусти офис заново и войди в свой аккаунт Claude, когда откроется браузер. Или выполни в терминале `claude auth login` и обнови страницу.",
     task_placeholder: {
       backend: "Например: API для заметок с хранением в SQLite и тестами",
       frontend: "Например: лендинг для таймера, сначала под телефон",

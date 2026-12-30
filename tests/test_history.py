@@ -389,7 +389,7 @@ def test_the_projects_hooks_stay_out_of_it(fake_claude, ws):
     for name in ("post-checkout", "pre-commit", "prepare-commit-msg"):
         hook = ws / ".git" / "hooks" / name
         hook.parent.mkdir(exist_ok=True)
-        hook.write_text(f"#!/bin/sh\necho ran >> {ws.parent}/hooks-ran\nexit 1\n")
+        hook.write_text(f"#!/bin/sh\necho ran >> {ws.parent}/hooks-ran\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
 
     office.undo(office.history[0]["commit"])
