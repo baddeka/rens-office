@@ -1,14 +1,44 @@
-# Only on this branch: what is published now, tried on real Windows and macOS the way a person does it.
+# Only on this branch: real Windows and macOS, the way people have them.
 name: windows-check
 
 on:
   push:
     branches: [windows-check]
 
+concurrency:
+  group: windows-check
+  cancel-in-progress: true
+
 jobs:
-  published:
+  # Every test, in a folder named after a person: with a space and letters that are not English.
+  whole:
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: Иван Петров/rens-office
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          path: Иван Петров/rens-office
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]" pytest-xdist pytest-timeout
+      - run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+      - run: python -m pytest -q -rs -n 4 --timeout 120 --tb=short --basetemp "${{ runner.temp }}/Иван Петров"
+
+  # A computer without Claude Code, and the office with the real one, signed out.
+  claude:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -21,28 +51,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install -e ".[dev]"
-      - run: python -m pytest -q -rP --tb=short tests/test_launchers.py
+      - run: python -m pytest -q -rP --tb=short tests/test_real_claude.py
         env:
           RENS_OFFICE_TRY_LAUNCHERS: "1"
-          RENS_OFFICE_TRY_ORIGIN: https://github.com/baddeka/rens-office
-
-  # Every test on the systems that the other checks don't use.
-  whole:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - run: pip install -e ".[dev]" pytest-xdist pytest-timeout
-      - run: |
-          git config --global user.name "CI"
-          git config --global user.email "ci@example.com"
-      - run: python -m pytest -q -n 4 --timeout 120 --tb=short
+          RENS_OFFICE_TRY_CLAUDE: "1"
