@@ -33,7 +33,7 @@ START_MENU = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
 
 # What a shell says when it can't make sense of a line, and Python when the office fails or has pages of warnings.
 COMPLAINTS = re.compile(r"not recognized|syntax of the command|unexpected at this time|cannot find|not found|"
-                        r"Traceback|[Ss]yntax error|could not be set up|Could not|cannot be found|Cannot bind|Warning")
+                        r"Traceback|[Ss]yntax error|could not be set up|Could not|CategoryInfo|Warning")
 
 
 def git(cwd, *args) -> str:
@@ -189,7 +189,7 @@ def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, per
 
 def started_by_itself(folder: Path) -> None:
     """Waits for the office a shortcut opened in a window of its own, looks at its page, and ends it."""
-    deadline = time.monotonic() + SETTING_UP
+    deadline = time.monotonic() + 60
     while True:
         try:
             with urllib.request.urlopen("http://127.0.0.1:8000", timeout=5) as answer:

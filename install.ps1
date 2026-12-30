@@ -68,16 +68,14 @@ function Install-RensOffice {
   }
 
   Step 'Adding Rens Office to the desktop and the Start menu'
-  $shell = New-Object -ComObject WScript.Shell
+  # WScript.Shell, the usual way, fails when a folder's name has letters outside this Windows' own encoding.
+  $shell = New-Object -ComObject Shell.Application
   foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
     if (-not $folder) { continue }  # this computer has no such folder
-    $path = Join-Path $folder 'Rens Office.lnk'
-    # CreateShortcut opens a shortcut that is already there and keeps its arguments, icon and
-    # hotkey, so one left from an older setup would pass its own arguments to the office.
-    Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
-    $link = $shell.CreateShortcut($path)
-    $link.TargetPath = Join-Path $Dir 'Rens Office.bat'
-    $link.Arguments = ''
+    # An empty file in place of a shortcut from an older setup, which would pass its own arguments to the office.
+    New-Item -ItemType File -Force -Path (Join-Path $folder 'Rens Office.lnk') | Out-Null
+    $link = $shell.NameSpace($folder).ParseName('Rens Office.lnk').GetLink
+    $link.Path = Join-Path $Dir 'Rens Office.bat'
     $link.WorkingDirectory = $Dir
     $link.Description = 'Rens Office'
     $link.Save()
