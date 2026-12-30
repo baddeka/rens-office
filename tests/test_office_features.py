@@ -9,7 +9,7 @@ from office.i18n import MESSAGES
 from reviewer import claude_code, llm
 from reviewer.context import FileSnapshot, ReviewContext, collect_diff
 
-from .conftest import wait_for_file
+from .conftest import checks_file, touch, wait_for_file
 from .test_office import fake_claude, request, server, write_checks  # noqa: F401 (fixtures)
 
 MAJOR = json.dumps({"summary": "bad", "issues": [{
@@ -209,7 +209,7 @@ def test_http_autopilot(server):  # noqa: F811
 
 def test_failing_checks_send_work_back_without_a_model_review(fake_claude, tmp_path):
     office = Office(tmp_path / "ws")
-    write_checks(office, 'checks = ["echo boom; exit 1"]\n')
+    write_checks(office, 'checks = ["echo boom&& exit 1"]\n')
     office.start_task("x")
     office.wait_idle()
 
@@ -220,7 +220,7 @@ def test_failing_checks_send_work_back_without_a_model_review(fake_claude, tmp_p
     assert office.verdict["model"] == "checks"
     assert office.verdict["approved"] is False
     issue = office.verdict["issues"][0]
-    assert issue["title"] == "Check failed: echo boom; exit 1"
+    assert issue["title"] == "Check failed: echo boom&& exit 1"
     assert "boom" in issue["explanation"]
 
 
@@ -323,7 +323,7 @@ def test_without_bash_project_checks_do_not_run(fake_claude, tmp_path):
     # The developer can still write .ai-review.toml, so its commands would be Bash by another name.
     office = Office(tmp_path / "ws", developer_tools=["Read", "Write"])
     marker = tmp_path / "ran"
-    (tmp_path / "ws" / ".ai-review.toml").write_text(f'checks = ["touch {marker}"]\n')
+    (tmp_path / "ws" / ".ai-review.toml").write_text(checks_file(touch(marker)))
     office.start_task("x")
     office.wait_idle()
 

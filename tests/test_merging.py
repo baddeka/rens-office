@@ -74,6 +74,7 @@ def merge(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q")
+    git(repo, "config", "core.autocrlf", "false")  # on for everyone with Git for Windows
 
     def run(path, *versions, prepare=None):
         for number, text in enumerate(versions):

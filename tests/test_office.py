@@ -20,7 +20,7 @@ from office.server import MANY_PAGES, allowed_hosts, make_handler, page_url
 from reviewer import claude_code, llm
 from reviewer.claude_code import ClaudeCodeRun
 
-from .conftest import process_gone, wait_for_file
+from .conftest import checks_file, process_gone, touch, wait_for_file, with_a_child
 
 FAKE = Path(__file__).parent / "fake_claude.py"
 
@@ -564,7 +564,7 @@ def test_shutdown_stops_a_review_in_progress(fake_claude, tmp_path, monkeypatch)
     office.start_task("x")
     office.wait_idle()
     pid_file = tmp_path / "check.pid"
-    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait"]\n')
+    write_checks(office, checks_file(with_a_child(pid_file)))
     office.request_review()
     child = int(wait_for_file(pid_file))
 
@@ -580,7 +580,7 @@ def test_a_review_can_be_stopped_during_a_check(fake_claude, tmp_path):
     office.start_task("x")
     office.wait_idle()
     pid_file = tmp_path / "check.pid"
-    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait", "touch second"]\n')
+    write_checks(office, checks_file(with_a_child(pid_file), touch("second")))
     office.request_review()
     child = int(wait_for_file(pid_file))
 

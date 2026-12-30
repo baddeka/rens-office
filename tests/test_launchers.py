@@ -98,7 +98,11 @@ def open_office(installed: Path, person: dict, port: int) -> Terminal:
 
 def page(window: Terminal) -> str:
     """The office's page, once its window says where it is."""
+    started = time.monotonic()
+    window.wait_for("Starting the office", SETTING_UP)
+    set_up = time.monotonic()
     window.wait_for("Rens Office: http", SETTING_UP)
+    print(f"[set up in {set_up - started:.1f} s, open {time.monotonic() - set_up:.1f} s after that]")
     address = re.search(r"http://127\.0\.0\.1:\d+", window.shown)[0]
     with urllib.request.urlopen(address, timeout=20) as answer:
         return answer.read().decode()
@@ -201,7 +205,8 @@ def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
     if WINDOWS:
         ask = ("$s = New-Object -ComObject WScript.Shell; foreach ($f in 'Desktop', 'Programs') { $l = $s.CreateShortcut("
                "(Join-Path ([Environment]::GetFolderPath($f)) 'Rens Office.lnk')); $l.TargetPath + '|' + $l.Arguments }")
-        links = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ask], capture_output=True, text=True, check=True)
+        links = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ask], env=person, capture_output=True, text=True,
+                               check=True)
         assert links.stdout.split("\n")[:2] == [f"{folder / LAUNCHER}|"] * 2
     elif sys.platform == "darwin":
         assert str(folder / LAUNCHER) in (Path(person["HOME"]) / "Desktop/Rens Office.command").read_text()

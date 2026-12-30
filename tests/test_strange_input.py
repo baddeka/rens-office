@@ -25,6 +25,7 @@ def test_half_an_emoji_becomes_a_question_mark():
         clean_json.loads("{")
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such names")
 def test_a_file_name_that_is_no_text_can_be_written_down(tmp_path):
     name = os.fsdecode(b"plan-\xff.txt")  # Linux takes any bytes for a name
     write_file(tmp_path / "state.json", name)

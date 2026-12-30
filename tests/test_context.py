@@ -6,7 +6,7 @@ import pytest
 from reviewer import context
 from reviewer.context import EMPTY_TREE
 
-from .conftest import git, process_gone, wait_for_file
+from .conftest import git, process_gone, python, wait_for_file, with_a_child
 
 
 def test_repo_without_commits_reviews_every_file(repo):
@@ -101,22 +101,20 @@ def test_collect_files_rejects_missing_path(repo):
 
 def test_run_check_reports_pass_and_fail(repo):
     ok = context.run_check("echo fine", repo)
-    bad = context.run_check("echo broken >&2; exit 3", repo)
+    bad = context.run_check(python("import sys; print('broken', file=sys.stderr); sys.exit(3)"), repo)
 
     assert ok.passed and "fine" in ok.output
     assert not bad.passed and bad.exit_code == 3 and "broken" in bad.output
 
 
 def test_run_check_timeout_is_a_failure(repo):
-    result = context.run_check("sleep 5", repo, timeout=0.2)
+    result = context.run_check(python("import time; time.sleep(5)"), repo, timeout=0.2)
 
     assert result.timed_out and not result.passed
 
 
 def test_long_check_output_keeps_the_tail(repo):
-    result = context.run_check(
-        f"python3 -c \"print('a' * {context.MAX_CHECK_OUTPUT_CHARS}); print('THE END')\"", repo
-    )
+    result = context.run_check(python(f"print('a' * {context.MAX_CHECK_OUTPUT_CHARS}); print('THE END')"), repo)
 
     assert result.truncated
     assert result.output.rstrip().endswith("THE END")
@@ -131,7 +129,7 @@ def test_non_ascii_paths_are_read_not_marked_deleted(repo):
     (repo / "a.py").write_text("x = 1\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "init")
-    (repo / "заметки.md").write_text("привет\n")
+    (repo / "заметки.md").write_text("привет\n", encoding="utf-8")
     (repo / "файл с пробелом.py").write_text("y = 2\n")
     git(repo, "add", "файл с пробелом.py")
 
@@ -156,7 +154,7 @@ def test_files_in_other_encodings_do_not_break_the_diff(repo):
 
 
 def test_check_output_in_other_encodings_is_kept(repo):
-    result = context.run_check("printf '\\377ok'", repo)
+    result = context.run_check(python("import sys; sys.stdout.buffer.write(bytes([255]) + b'ok')"), repo)
 
     assert result.passed and result.output.endswith("ok")
 
@@ -172,7 +170,7 @@ def test_collect_files_rejects_paths_outside_the_repo(repo, tmp_path_factory):
 def test_a_timed_out_check_ends_what_it_started(repo):
     pid_file = repo / "child.pid"
 
-    result = context.run_check(f"sleep 30 & echo $! > {pid_file}; sleep 30", repo, timeout=1)
+    result = context.run_check(with_a_child(pid_file), repo, timeout=3)
 
     assert result.timed_out
     assert process_gone(int(pid_file.read_text()))
@@ -187,28 +185,26 @@ def test_a_check_that_detaches_a_child_does_not_hang_the_review(repo, monkeypatc
     # The child leaves the check's session but keeps its output pipe open.
     monkeypatch.setattr(context, "KILLED_OUTPUT_SECONDS", 0.5)
     pid_file = repo / "detached.pid"
-    detach = "python3 -c 'import os, time; os.setsid(); time.sleep(30)'"
     started = time.monotonic()
 
-    result = context.run_check(f"echo before; {detach} & echo $! > {pid_file}; sleep 30", repo, timeout=1)
+    result = context.run_check(with_a_child(pid_file, new_session=True), repo, timeout=3)
 
     assert result.timed_out
     assert time.monotonic() - started < 10
-    assert "before" in result.output
+    assert "started" in result.output
     assert process_gone(int(pid_file.read_text()))
 
 
 def test_a_check_that_exits_with_a_detached_child_is_not_a_timeout(repo, monkeypatch):
     monkeypatch.setattr(context, "KILLED_OUTPUT_SECONDS", 0.5)
     pid_file = repo / "detached.pid"
-    detach = "python3 -c 'import os, time; os.setsid(); time.sleep(30)'"
     started = time.monotonic()
 
-    result = context.run_check(f"echo done; {detach} & echo $! > {pid_file}; exit 3", repo, timeout=20)
+    result = context.run_check(with_a_child(pid_file, "sys.exit(3)", new_session=True), repo, timeout=20)
 
     assert not result.timed_out
     assert result.exit_code == 3
-    assert "done" in result.output
+    assert "started" in result.output
     assert time.monotonic() - started < 10
     assert process_gone(int(pid_file.read_text()))
 
@@ -216,7 +212,7 @@ def test_a_check_that_exits_with_a_detached_child_is_not_a_timeout(repo, monkeyp
 def test_a_timed_out_check_says_its_output_was_cut(repo, monkeypatch):
     monkeypatch.setattr(context, "MAX_CHECK_OUTPUT_CHARS", 10)
 
-    result = context.run_check("echo 0123456789abcdef; sleep 30", repo, timeout=1)
+    result = context.run_check(python("import time; print('0123456789abcdef', flush=True); time.sleep(30)"), repo, timeout=3)
 
     assert result.timed_out and result.truncated
 
@@ -230,6 +226,6 @@ def test_an_interrupted_check_ends_what_it_started(repo, monkeypatch):
 
     monkeypatch.setattr(subprocess.Popen, "communicate", interrupted)
     with pytest.raises(KeyboardInterrupt):
-        context.run_check(f"sleep 30 & echo $! > {pid_file}; wait", repo)
+        context.run_check(with_a_child(pid_file), repo)
 
     assert process_gone(int(pid_file.read_text()))
