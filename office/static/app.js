@@ -110,6 +110,7 @@ const STRINGS = {
     },
     online: "online",
     offline: "offline",
+    older_office: "This office was opened before the update, so it is still the old version. When the agents are done, close its terminal window and start Rens Office again.",
     claude_missing: "Claude Code isn't installed, so the agents can't work yet. Install it from code.claude.com, sign in with `claude auth login`, then reload this page.",
     claude_signed_out: "Nobody is signed in to Claude Code on this computer. Run `claude auth login` in a terminal, sign in with your own Claude account, then reload this page.",
     task_placeholder: {
@@ -336,6 +337,7 @@ const STRINGS = {
     },
     online: "на связи",
     offline: "нет связи",
+    older_office: "Этот офис открыт ещё до обновления, поэтому он старой версии. Когда агенты закончат, закрой его окно терминала и запусти Rens Office снова.",
     claude_missing: "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с code.claude.com, войди командой `claude auth login` и обнови страницу.",
     claude_signed_out: "На этом компьютере никто не вошёл в Claude Code. Выполни в терминале `claude auth login`, войди в свой аккаунт Claude и обнови страницу.",
     task_placeholder: {
@@ -470,6 +472,8 @@ let drawerAgent = null;
 let drawerOpener = null;
 let taskDeveloper = "backend"; // who the next task goes to
 let claudeStatus = null; // whether Claude Code is installed and signed in, asked once at load
+const newer = new URLSearchParams(location.search).get("newer"); // the version installed since this office was opened
+let version = null; // of the office this page is connected to
 const S = () => STRINGS[lang];
 
 function plural(n, one, few, many) {
@@ -507,11 +511,13 @@ function applyLanguage(next) {
   if ($("changes-dialog").open) renderChanges();
 }
 
-// A note at the top when the agents can't work: no Claude Code, or nobody signed in to it.
+// A note at the top: this is the office from before an update, or the agents can't work, with no Claude
+// Code or nobody signed in to it.
 function renderAccountNote() {
   const note = $("account-note");
   let key = null;
-  if (claudeStatus && !claudeStatus.installed) key = "claude_missing";
+  if (newer !== null) key = "older_office";
+  else if (claudeStatus && !claudeStatus.installed) key = "claude_missing";
   else if (claudeStatus && claudeStatus.signed_in === false) key = "claude_signed_out";
   note.hidden = !key;
   if (key) richText(note, S()[key]);
@@ -1888,7 +1894,11 @@ function connect() {
   };
   events.onmessage = (msg) => {
     const event = JSON.parse(msg.data);
-    if (event.type === "state") render(event.state);
+    if (event.type === "version") {
+      // The office was started again, and is another version now: so is its page.
+      if (event.version === newer || (version !== null && event.version !== version)) location.replace("/");
+      version = event.version;
+    } else if (event.type === "state") render(event.state);
     else if (event.type === "log") addLog(event.entry);
     else if (event.type === "notice") ring(event);
     else if (event.type === "reload") reloadPage();

@@ -18,8 +18,9 @@ import webbrowser
 from http import HTTPStatus
 from http.client import HTTPException
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import metadata
 from pathlib import Path
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 from reviewer import clean_json
 from reviewer.context import ContextError
@@ -34,8 +35,17 @@ from .projects import Projects, default_projects_dir
 from .settings import load_setting
 from .team import DEVELOPER_TOOLS
 
-STATIC_DIR = Path(__file__).parent / "static"
 STATIC_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".woff2": "font/woff2"}
+# The page, read once: an update can replace these files while this office is open, and it can only serve
+# the page of its own version.
+STATIC = {
+    file.name: file.read_bytes() for file in (Path(__file__).parent / "static").iterdir() if file.suffix in STATIC_TYPES
+}
+try:
+    VERSION = metadata.version("rens-office")
+except metadata.PackageNotFoundError:  # run from its folder, without being installed
+    VERSION = ""
+VERSION_HEADER = "X-Rens-Office"
 LOOPBACK_NAMES = {"localhost", "127.0.0.1", "::1"}
 WILDCARD_HOSTS = {"", "0.0.0.0", "::"}
 # Where the office is, unless --port says otherwise: the next ones are for when another program has
@@ -104,6 +114,10 @@ def server_class(bind_host: str) -> type[ThreadingHTTPServer]:
 class AlreadyRunning(Exception):
     """An office is there already, at this address."""
 
+    def __init__(self, address: str, version: str):
+        super().__init__(address)
+        self.version = version
+
 
 def listen(bind_host: str, ports, handler) -> ThreadingHTTPServer:
     """The office's server, on the first of `ports` that no other program has."""
@@ -114,21 +128,23 @@ def listen(bind_host: str, ports, handler) -> ThreadingHTTPServer:
             if e.errno not in (errno.EADDRINUSE, errno.EACCES):
                 raise  # it is about the address, and no other port would help
             address = page_url(bind_host, port)
-            if _is_office(address):
-                raise AlreadyRunning(address) from None
+            version = _running_office(address)
+            if version is not None:
+                raise AlreadyRunning(address, version) from None
             if port == ports[-1]:
                 raise
     raise AssertionError("no ports to try")
 
 
-def _is_office(address: str) -> bool:
-    """Whether the program that has this address is a Rens Office, going by the page it serves."""
+def _running_office(address: str) -> str | None:
+    """The version of the Rens Office that has this address, going by the page it serves, or None if it is
+    another program. Offices up to 0.9.0 don't say their version: that is ""."""
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # a proxy does not know this machine
     try:
         with direct.open(address, timeout=3) as page:
-            return b"<title>Rens Office" in page.read(4096)
+            return page.headers.get(VERSION_HEADER, "") if b"<title>Rens Office" in page.read(4096) else None
     except (OSError, HTTPException):
-        return False
+        return None
 
 
 def _stop_serving(signum, frame):
@@ -190,6 +206,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
             self.send_header("Content-Type", f"{content_type}; charset=utf-8" if text else content_type)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header(VERSION_HEADER, VERSION)
             self.end_headers()
             self.wfile.write(body)
 
@@ -222,16 +239,14 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                     return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
                 return self._send(HTTPStatus.OK, shot.read_bytes(), "image/png")
             name = "index.html" if path == "/" else path.removeprefix("/static/")
-            file = STATIC_DIR / name
-            # One plain file name: no folders, and no backslashes, which Windows reads as folders.
-            if not re.fullmatch(r"\w[\w-]*\.\w+", name) or file.suffix not in STATIC_TYPES or not file.is_file():
+            content = STATIC.get(name)
+            if content is None:
                 return self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
-            content = file.read_bytes()
             if name == "index.html":
                 projects.greet(self.headers.get("Accept-Language", ""))
                 # In the office's language from the start: the page has it before the state comes.
                 content = content.replace(b'<html lang="en">', f'<html lang="{projects.lang}">'.encode(), 1)
-            self._send(HTTPStatus.OK, content, STATIC_TYPES[file.suffix])
+            self._send(HTTPStatus.OK, content, STATIC_TYPES[Path(name).suffix])
 
         def _changes(self, commit: str | None) -> None:
             """What the agents changed in a task, for the page to show."""
@@ -350,6 +365,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
                 for page in list(pages):
                     page.put({"type": "rest"})
             try:
+                self._sse({"type": "version", "version": VERSION})
                 self._sse({"type": "state", "state": projects.snapshot()})
                 for entry in backlog:
                     self._sse({"type": "log", "entry": entry})
@@ -437,10 +453,11 @@ def main(argv: list[str] | None = None) -> int:
     try:
         server = listen(bind_host, ports, make_handler(projects, hosts))
     except AlreadyRunning as running:
-        # A second click on the shortcut shows the office that is there.
-        print(t(projects.lang, "already_running", address=running))
+        # A second click on the shortcut shows the office that is there. It may be from before an update.
+        same = running.version == VERSION
+        print(t(projects.lang, "already_running" if same else "older_running", address=running))
         if args.open:
-            webbrowser.open(str(running))
+            webbrowser.open(str(running) if same else f"{running}/?newer={quote(VERSION)}")
         return 0
     except OSError as e:
         print(f"rens-office: cannot listen on port {ports[0]}: {e.strerror or e}", file=sys.stderr)

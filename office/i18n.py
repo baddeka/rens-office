@@ -175,6 +175,8 @@ MESSAGES = {
         "looks_not_saved": "Could not save the looks: {error}",
         "bad_room": "Pick the walls, the floor, the picture and the extras from the ones offered",
         "already_running": "The office is already open: {address}",
+        "older_running": "An older version of the office is still open: {address}\n"
+        "When its agents are done, close its window and start the office again.",
         "port_taken": "Port {port} belongs to another program, so the office is at another address this time.",
         "claude_missing": "Claude Code is not installed, so the agents can't work yet. Install it from "
         "https://code.claude.com, sign in with `claude auth login`, then reload the page.",
@@ -441,6 +443,8 @@ MESSAGES = {
         "looks_not_saved": "Не удалось сохранить внешность: {error}",
         "bad_room": "Выбери стены, пол, картину и детали из предложенных",
         "already_running": "Офис уже открыт: {address}",
+        "older_running": "Ещё открыта старая версия офиса: {address}\n"
+        "Когда её агенты закончат, закрой её окно и запусти офис снова.",
         "port_taken": "Порт {port} занят другой программой, поэтому сейчас у офиса другой адрес.",
         "claude_missing": "Claude Code не установлен, поэтому агенты пока не могут работать. Установи его с "
         "https://code.claude.com, войди командой `claude auth login` и обнови страницу.",
