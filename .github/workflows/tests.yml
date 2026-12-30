@@ -28,6 +28,7 @@ jobs:
   # The office installed, updated and started from a terminal, the way people do it.
   launchers:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
