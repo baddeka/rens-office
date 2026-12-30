@@ -1,0 +1,30 @@
+# Every test on a Mac, and the launchers. GitHub's Macs are at times all taken, and a job that waits for one too long
+# counts as failed. So main doesn't wait for them: this runs for pull requests, on other branches, and by hand.
+name: macos
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0  # the updates start from older versions
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]" pytest-xdist
+      # Commits made by the tests need a name.
+      - run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+      - run: python -m pytest -q -n 4
+      - run: python -m pytest -q -rP tests/test_update.py tests/test_launchers.py
+        env:
+          RENS_OFFICE_TRY_LAUNCHERS: "1"
