@@ -62,6 +62,10 @@ class ReviewContext:
     checks: list[CheckResult] = field(default_factory=list)
 
 
+# Git for Windows stops at paths of 260 characters, which a page's built files can reach, unless told otherwise.
+LONG_PATHS = ("-c", "core.longpaths=true") if os.name == "nt" else ()
+
+
 def run_git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
     """Runs git in `repo` and returns what it printed; `env` adds to the environment it runs in."""
     if not repo.is_dir():
@@ -69,7 +73,7 @@ def run_git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
     try:
         # Git prints file contents as they are, in any encoding, so undecodable bytes are replaced.
         proc = subprocess.run(
-            ["git", *args],
+            ["git", *LONG_PATHS, *args],
             cwd=repo,
             stdin=subprocess.DEVNULL,  # a hook that asks something would wait for an answer forever
             capture_output=True,

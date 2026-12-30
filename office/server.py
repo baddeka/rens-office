@@ -17,7 +17,7 @@ import urllib.request
 import webbrowser
 from http import HTTPStatus
 from http.client import HTTPException
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from importlib import metadata
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
@@ -83,7 +83,7 @@ def page_url(bind_host: str, port: int) -> str:
     return f"http://[{host}]:{port}" if ":" in host else f"http://{host}:{port}"
 
 
-class OfficeServer(ThreadingHTTPServer):
+class OfficeServer(preview.Server):
     # Elsewhere this frees the port of an office that has just ended. On Windows it means sharing the
     # port, so a second office would start beside the first and both would work in the same project.
     allow_reuse_address = os.name != "nt"
@@ -106,8 +106,8 @@ class OfficeServer6(OfficeServer):
         super().server_bind()
 
 
-def server_class(bind_host: str) -> type[ThreadingHTTPServer]:
-    """ThreadingHTTPServer speaks IPv4 only; an IPv6 address needs an IPv6 socket."""
+def server_class(bind_host: str) -> type[OfficeServer]:
+    """The server speaks IPv4 only; an IPv6 address needs an IPv6 socket."""
     return OfficeServer6 if ":" in bind_host else OfficeServer
 
 
@@ -119,7 +119,7 @@ class AlreadyRunning(Exception):
         self.version = version
 
 
-def listen(bind_host: str, ports, handler) -> ThreadingHTTPServer:
+def listen(bind_host: str, ports, handler) -> OfficeServer:
     """The office's server, on the first of `ports` that no other program has."""
     for port in ports:
         try:
@@ -156,7 +156,7 @@ def _stop_serving(signum, frame):
     raise KeyboardInterrupt
 
 
-def serve_pages(office, bind_host: str, port: int, hosts: set[str]) -> ThreadingHTTPServer:
+def serve_pages(office, bind_host: str, port: int, hosts: set[str]) -> OfficeServer:
     """Serves the page of the project `office()` has open, on `port` or, if it is taken, on a free one."""
 
     def root() -> Path | None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import mimetypes
 import re
+import socketserver
 import threading
 from collections.abc import Callable
 from http import HTTPStatus
@@ -28,6 +29,14 @@ TYPES = {
     ".wasm": "application/wasm",
     ".woff2": "font/woff2",
 }
+
+
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer would also ask the network for this computer's name, which nothing here needs and
+        # which takes half a minute on some Macs.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 def find_page(workspace: Path) -> tuple[Path, str] | None:
@@ -133,8 +142,8 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 0,
     hosts: set[str] | None = None,
-    server_class: type[ThreadingHTTPServer] = ThreadingHTTPServer,
-) -> ThreadingHTTPServer:
+    server_class: type[Server] = Server,
+) -> Server:
     """Starts serving `root()` in the background; the caller shuts the server down."""
     server = server_class((host, port), make_handler(root, hosts))
     server.daemon_threads = True
