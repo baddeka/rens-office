@@ -1,0 +1,27 @@
+# Only on this branch: what is published now, tried on real Windows and macOS the way a person does it.
+name: windows-check
+
+on:
+  push:
+    branches: [windows-check]
+
+jobs:
+  published:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: python -m pytest -q -rP --tb=short tests/test_launchers.py
+        env:
+          RENS_OFFICE_TRY_LAUNCHERS: "1"
+          RENS_OFFICE_TRY_ORIGIN: https://github.com/baddeka/rens-office
