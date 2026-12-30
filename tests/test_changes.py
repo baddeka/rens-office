@@ -254,6 +254,7 @@ def test_a_repository_made_inside_the_project_survives(fake_claude, ws):
     (inner / "index.html").write_text("<p>hi")
     git(inner, "init", "-q")
     git(inner, "add", "-A")
+    git(inner, "config", "maintenance.auto", "false")  # git tidies up after a commit, and its lock would come and go
     git(inner, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "-m", "scaffold")
     after = content(ws)
 
