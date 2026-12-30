@@ -25,7 +25,7 @@ else
     echo "First start: setting up, this takes a minute..."
     "$PY" -m venv .venv || { echo "Could not set up. Install Python 3.11 or newer, or run install.sh."; exit 1; }
   fi
-  .venv/bin/python -m pip install --quiet --disable-pip-version-check -e . \
+  .venv/bin/python -m pip install --quiet --quiet --disable-pip-version-check -e . \
     || { echo "Could not install. Check that Python is 3.11 or newer: .venv/bin/python --version"; exit 1; }
 fi
 

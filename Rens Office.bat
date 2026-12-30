@@ -29,7 +29,7 @@ if not exist ".venv\Scripts\python.exe" (
   %PY% -m venv .venv
   if errorlevel 1 goto :failed
 )
-".venv\Scripts\python.exe" -m pip install --quiet --disable-pip-version-check -e .
+".venv\Scripts\python.exe" -m pip install --quiet --quiet --disable-pip-version-check -e .
 if errorlevel 1 goto :failed
 
 :sign_in

@@ -70,6 +70,7 @@ function Install-RensOffice {
   Step 'Adding Rens Office to the desktop and the Start menu'
   $shell = New-Object -ComObject WScript.Shell
   foreach ($folder in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
+    if (-not $folder) { continue }  # this computer has no such folder
     $path = Join-Path $folder 'Rens Office.lnk'
     # CreateShortcut opens a shortcut that is already there and keeps its arguments, icon and
     # hotkey, so one left from an older setup would pass its own arguments to the office.
