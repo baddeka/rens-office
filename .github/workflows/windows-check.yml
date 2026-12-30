@@ -26,10 +26,14 @@ jobs:
           RENS_OFFICE_TRY_LAUNCHERS: "1"
           RENS_OFFICE_TRY_ORIGIN: https://github.com/baddeka/rens-office
 
-  # Every test, for information: some of them still use commands that only Linux and macOS have.
+  # Every test on the systems that the other checks don't use.
   whole:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v5
         with:
