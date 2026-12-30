@@ -47,6 +47,8 @@ class FakeClient:
 
 def process_gone(pid, timeout=5.0):
     """Waits until a process has exited; True when it did within the timeout."""
+    if os.name == "nt":
+        return _gone_on_windows(pid, timeout)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -62,6 +64,23 @@ def process_gone(pid, timeout=5.0):
             return True
         time.sleep(0.05)
     return False
+
+
+def _gone_on_windows(pid, timeout):
+    """os.kill() ends a process there, whatever the signal, so the process itself is waited for."""
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    process = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not process:
+        return True
+    try:
+        return kernel32.WaitForSingleObject(process, int(timeout * 1000)) == 0
+    finally:
+        kernel32.CloseHandle(process)
 
 
 def wait_for_file(path, timeout=10.0):

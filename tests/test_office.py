@@ -1,10 +1,13 @@
+import io
 import json
+import os
 import socket
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -22,12 +25,29 @@ from .conftest import process_gone, wait_for_file
 FAKE = Path(__file__).parent / "fake_claude.py"
 
 
+def fake_launcher(folder: Path) -> Path:
+    """A `claude` program that runs the fake CLI."""
+    if os.name != "nt":
+        launcher = folder / "claude"
+        launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {FAKE} \"$@\"\n")
+        launcher.chmod(0o755)
+        return launcher
+    # The way pip makes its programs: a stub that runs the zip behind it with the Python named in between.
+    import pip
+
+    program = io.BytesIO()
+    with zipfile.ZipFile(program, "w") as z:
+        z.writestr("__main__.py", f"import runpy; runpy.run_path({str(FAKE)!r}, run_name='__main__')")
+    launcher = folder / "claude.exe"
+    stub = (Path(pip.__file__).parent / "_vendor/distlib/t64.exe").read_bytes()
+    launcher.write_bytes(stub + f"#!{sys.executable} -X utf8\n".encode() + program.getvalue())
+    return launcher
+
+
 @pytest.fixture
 def fake_claude(tmp_path, monkeypatch):
     """Points the code at the fake CLI and returns a function that reads its calls."""
-    launcher = tmp_path / "claude"
-    launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {FAKE} \"$@\"\n")
-    launcher.chmod(0o755)
+    launcher = fake_launcher(tmp_path)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setattr(claude_code, "CLAUDE_BIN", str(launcher))
     monkeypatch.setenv("CLAUDE_BIN", str(launcher))
