@@ -25,3 +25,20 @@ jobs:
         env:
           RENS_OFFICE_TRY_LAUNCHERS: "1"
           RENS_OFFICE_TRY_ORIGIN: https://github.com/baddeka/rens-office
+
+  # Every test, for information: some of them still use commands that only Linux and macOS have.
+  whole:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]" pytest-xdist pytest-timeout
+      - run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+      - run: python -m pytest -q -n 4 --timeout 120 --tb=short
