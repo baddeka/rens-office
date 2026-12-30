@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -200,7 +201,7 @@ def test_a_project_folder_that_is_gone_is_not_made_again(fake_claude, ws, tmp_pa
     shutil.rmtree(ws)
 
     for action in (office.accept, office.throw_away, office.request_review, lambda: office.start_task("more")):
-        with pytest.raises(Busy, match=str(ws)):
+        with pytest.raises(Busy, match=re.escape(str(ws))):
             action()
     with pytest.raises(ContextError, match="Папки проекта больше нет"):
         office.changes()

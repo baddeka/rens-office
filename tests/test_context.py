@@ -129,7 +129,7 @@ def test_non_ascii_paths_are_read_not_marked_deleted(repo):
     (repo / "a.py").write_text("x = 1\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "init")
-    (repo / "заметки.md").write_text("привет\n", encoding="utf-8")
+    (repo / "заметки.md").write_bytes("привет\n".encode())
     (repo / "файл с пробелом.py").write_text("y = 2\n")
     git(repo, "add", "файл с пробелом.py")
 

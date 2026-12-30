@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -111,7 +112,7 @@ def test_the_guard_hears_about_everything_the_office_starts(fake_claude, tmp_pat
 
     run_check("true", tmp_path)
     with pytest.raises(Exception, match="could not start|exited as soon"):
-        eyes._Chrome("/bin/true")
+        eyes._Chrome(shutil.which("true"))
     ClaudeCodeRun("hi", cwd=tmp_path, tools=[]).run()
 
     assert [line[0] for line in told] == ["+", "-"] * 3
