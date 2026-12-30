@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import context
 from .llm import DEFAULT_EFFORT, DEFAULT_MODEL, EFFORTS, ReviewError, Verdict, review
+from .output import speak_utf8
 
 CONFIG_FILE = ".ai-review.toml"
 
@@ -106,6 +107,7 @@ def format_verdict(verdict: Verdict, ctx: context.ReviewContext, color: bool) ->
 
 
 def main(argv: list[str] | None = None, client=None) -> int:
+    speak_utf8()
     args = parse_args(argv)
     repo = Path(args.repo).resolve()
 

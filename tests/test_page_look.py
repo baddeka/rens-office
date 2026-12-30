@@ -1,9 +1,12 @@
 """The office looks at the project's page: a preview for the user, a check before the review, pictures for checkren."""
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import urllib.request
+from pathlib import Path
 
 import pytest
 
@@ -157,14 +160,18 @@ def test_a_saved_preview_without_its_pictures_is_dropped(tmp_path):
     assert Office(folder).preview is None
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="the launcher is a shell script")
-def test_every_project_gets_the_shot_tool(tmp_path):
-    Office(tmp_path / "my project")
+@pytest.mark.parametrize("shell", ["sh", pytest.param("cmd", marks=pytest.mark.skipif(os.name != "nt", reason="Windows only"))])
+def test_every_project_gets_the_shot_tool(tmp_path, shell):
+    project = tmp_path / "мой проект"
+    Office(project)
 
-    launcher = tmp_path / "my project" / ".rens-office" / "shot"
-    ran = subprocess.run(["sh", str(launcher), "--help"], capture_output=True, text=True, cwd=tmp_path / "my project")
-    assert ran.returncode == 0 and "click=SELECTOR" in ran.stdout
-    assert sys.executable in (launcher.parent / "shot.cmd").read_text()
+    command = ["cmd.exe", "/c", r"chcp 437 >nul & .rens-office\shot.cmd --help"]
+    if shell == "sh":  # on Windows, the one that comes with Git
+        program = Path(shutil.which("git")).parents[1] / "bin/sh.exe" if os.name == "nt" else "sh"
+        command = [program, ".rens-office/shot", "--help"]
+    ran = subprocess.run(command, capture_output=True, encoding="utf-8", cwd=project)
+    assert ran.returncode == 0 and "click=SELECTOR" in ran.stdout, ran.stderr
+    assert Path(sys.executable).as_posix() in (project / ".rens-office/shot.cmd").read_text(encoding="utf-8")
 
 
 @needs_browser

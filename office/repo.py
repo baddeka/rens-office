@@ -82,7 +82,8 @@ class Repo:
         folder.mkdir(parents=True, exist_ok=True)
         usage = "a look at a page. Usage: sh .rens-office/shot <file, folder or address> [steps]"
         (folder / "shot").write_text(f'#!/bin/sh\n# Rens Office: {usage}\nexec "{python}" "{tool}" "$@"\n', encoding="utf-8")
-        (folder / "shot.cmd").write_text(f'@rem Rens Office: {usage}\r\n@"{python}" "{tool}" %*\r\n', encoding="utf-8")
+        # chcp: cmd.exe takes the file's text for the console's encoding, and the folders may be named in Russian.
+        (folder / "shot.cmd").write_bytes(f'@rem Rens Office: {usage}\r\n@chcp 65001 >nul\r\n@"{python}" "{tool}" %*\r\n'.encode())
 
     def _commit(self, message: str, accepted: bool = False) -> str:
         """Commits the project's files as they are.

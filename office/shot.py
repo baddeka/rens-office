@@ -15,12 +15,15 @@ if __package__ in (None, ""):  # run as a file, the way the office's launcher in
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     __package__ = "office"
 
+from reviewer.output import speak_utf8  # noqa: E402
+
 from .eyes import DEVICES, NO_BROWSER, STEPS, LookError, find_browser, look  # noqa: E402
 
 SHOTS_DIR = Path(".rens-office") / "shots"
 
 
 def main(argv: list[str] | None = None) -> int:
+    speak_utf8()
     parser = argparse.ArgumentParser(
         prog="shot",
         description="Opens a page in the browser on this computer at a desktop and a phone size, saves "
