@@ -187,7 +187,7 @@ def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, per
     assert not COMPLAINTS.search(close(window))
 
 
-def started_by_itself(folder: Path) -> None:
+def started_by_itself() -> None:
     """Waits for the office a shortcut opened in a window of its own, looks at its page, and ends it."""
     deadline = time.monotonic() + 60
     while True:
@@ -222,9 +222,10 @@ def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
 
     if WINDOWS:
         for place in ("Desktop", START_MENU):
-            subprocess.run(["cmd.exe", "/c", "start", "", str(Path(person["HOME"]) / place / "Rens Office.lnk")], env=person,
-                           check=True)
-            started_by_itself(folder)
+            shortcut = str(Path(person["HOME"]) / place / "Rens Office.lnk")
+            # A shortcut that is not there opens a message, which waits for somebody to close it.
+            subprocess.run(["cmd.exe", "/c", "start", "", shortcut], env=person, check=True, timeout=30)
+            started_by_itself()
     elif sys.platform == "darwin":
         assert str(folder / LAUNCHER) in (Path(person["HOME"]) / "Desktop/Rens Office.command").read_text()
     else:
