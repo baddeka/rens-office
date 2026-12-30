@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, quote, urlsplit
 from reviewer import clean_json
 from reviewer.context import ContextError
 from reviewer.llm import EFFORTS
+from reviewer.output import speak_utf8
 
 from . import account, eyes, preview, taste
 from .agents import Office
@@ -390,6 +391,7 @@ def make_handler(projects: Projects, hosts: set[str] = LOOPBACK_NAMES):
 
 
 def main(argv: list[str] | None = None) -> int:
+    speak_utf8()  # before any agent starts, so what they run speaks it too
     p = argparse.ArgumentParser(
         prog="rens-office",
         description="Four Claude agents in an office: one comes up with ideas, two build them, one reviews the work.",

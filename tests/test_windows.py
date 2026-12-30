@@ -13,10 +13,12 @@ from reviewer import processes
 from reviewer.claude_code import claude_command
 from reviewer.context import run_check
 
-on_windows = pytest.mark.skipif(os.name != "nt", reason="about Windows jobs")
+on_windows = pytest.mark.skipif(os.name != "nt", reason="only Windows does this")
 
 REPO = Path(__file__).parents[1]
 SLEEP = [sys.executable, "-c", "import time; time.sleep(60)"]
+LETTERS = "Купить \u2192 \U0001f680"  # no Windows encoding has them all
+SAYS = f"print({LETTERS!a})"
 # Starts a program that leaves another one behind, and prints the number of that one.
 LEAVES = f"import subprocess; print(subprocess.Popen({SLEEP!r}, stdout=subprocess.DEVNULL).pid, flush=True)"
 
@@ -51,6 +53,25 @@ def test_a_claude_cmd_of_another_kind_is_started_as_it_is(tmp_path):
     launcher.chmod(0o755)
 
     assert claude_command(str(launcher)) == [str(launcher)]
+
+
+def test_what_the_programs_print_is_utf8_in_a_pipe_too():
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252"}  # what an English Windows does without being asked
+    program = f"from reviewer.output import speak_utf8; speak_utf8(); {SAYS}"
+
+    said = subprocess.run([sys.executable, "-c", program], cwd=REPO, env=env, capture_output=True, check=True)
+
+    assert said.stdout.decode().strip() == LETTERS
+
+
+@on_windows
+def test_so_is_what_the_agents_python_programs_print():
+    env = {name: value for name, value in os.environ.items() if name != "PYTHONIOENCODING"}
+    program = f"from reviewer.output import speak_utf8; speak_utf8(); import subprocess, sys; subprocess.run([sys.executable, '-c', {SAYS!r}])"
+
+    said = subprocess.run([sys.executable, "-c", program], cwd=REPO, env=env, capture_output=True, check=True)
+
+    assert said.stdout.decode().strip() == LETTERS
 
 
 def test_a_check_may_print_in_the_systems_own_encoding(tmp_path, monkeypatch):
