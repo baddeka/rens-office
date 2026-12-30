@@ -1,3 +1,4 @@
+# On Linux and Windows. macos.yml does the same on a Mac.
 name: tests
 
 on:
@@ -6,32 +7,38 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13"]
+        include:
+          - { os: windows-latest, python: "3.13" }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: pip install -e ".[dev]"
-      # Commits made by the tests need a name; the page tests use the Chrome the runner has.
+      - run: pip install -e ".[dev]" pytest-xdist
+      # Commits made by the tests need a name; the page tests use the browser the runner has.
       - run: |
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
-          # Ubuntu 24.04 blocks the sandbox Chrome starts its pages in; allow it for the page tests.
-          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: python -m pytest -q
+      # Ubuntu 24.04 blocks the sandbox Chrome starts its pages in; allow it for the page tests.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+        if: runner.os == 'Linux'
+      - run: python -m pytest -q -n 4
 
   # The office installed, updated and started from a terminal, the way people do it.
   launchers:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v5
         with:

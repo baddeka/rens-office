@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -195,10 +196,12 @@ def test_checkren_gets_a_plain_diff_whatever_the_user_shows_diffs_with(fake_clau
 def test_a_project_folder_that_is_gone_is_not_made_again(fake_claude, ws, tmp_path, capsys):  # noqa: F811
     office = make_office(tmp_path)
     do(office, "write a.txt: 1")
+    for file in ws.rglob("*"):
+        file.chmod(0o777)  # git makes its files read-only, and Windows keeps those
     shutil.rmtree(ws)
 
     for action in (office.accept, office.throw_away, office.request_review, lambda: office.start_task("more")):
-        with pytest.raises(Busy, match=str(ws)):
+        with pytest.raises(Busy, match=re.escape(str(ws))):
             action()
     with pytest.raises(ContextError, match="Папки проекта больше нет"):
         office.changes()

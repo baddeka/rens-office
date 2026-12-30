@@ -1,10 +1,13 @@
+import io
 import json
+import os
 import socket
 import sys
 import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -17,17 +20,34 @@ from office.server import MANY_PAGES, allowed_hosts, make_handler, page_url
 from reviewer import claude_code, llm
 from reviewer.claude_code import ClaudeCodeRun
 
-from .conftest import process_gone, wait_for_file
+from .conftest import checks_file, process_gone, touch, wait_for_file, with_a_child
 
 FAKE = Path(__file__).parent / "fake_claude.py"
+
+
+def fake_launcher(folder: Path) -> Path:
+    """A `claude` program that runs the fake CLI."""
+    if os.name != "nt":
+        launcher = folder / "claude"
+        launcher.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{FAKE}' \"$@\"\n")
+        launcher.chmod(0o755)
+        return launcher
+    # The way pip makes its programs: a stub that runs the zip behind it with the Python named in between.
+    import pip
+
+    program = io.BytesIO()
+    with zipfile.ZipFile(program, "w") as z:
+        z.writestr("__main__.py", f"import runpy; runpy.run_path({str(FAKE)!r}, run_name='__main__')")
+    launcher = folder / "claude.exe"
+    stub = (Path(pip.__file__).parent / "_vendor/distlib/t64.exe").read_bytes()
+    launcher.write_bytes(stub + f"#!{sys.executable} -X utf8\n".encode() + program.getvalue())
+    return launcher
 
 
 @pytest.fixture
 def fake_claude(tmp_path, monkeypatch):
     """Points the code at the fake CLI and returns a function that reads its calls."""
-    launcher = tmp_path / "claude"
-    launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {FAKE} \"$@\"\n")
-    launcher.chmod(0o755)
+    launcher = fake_launcher(tmp_path)
     log = tmp_path / "calls.jsonl"
     monkeypatch.setattr(claude_code, "CLAUDE_BIN", str(launcher))
     monkeypatch.setenv("CLAUDE_BIN", str(launcher))
@@ -544,7 +564,7 @@ def test_shutdown_stops_a_review_in_progress(fake_claude, tmp_path, monkeypatch)
     office.start_task("x")
     office.wait_idle()
     pid_file = tmp_path / "check.pid"
-    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait"]\n')
+    write_checks(office, checks_file(with_a_child(pid_file)))
     office.request_review()
     child = int(wait_for_file(pid_file))
 
@@ -560,7 +580,7 @@ def test_a_review_can_be_stopped_during_a_check(fake_claude, tmp_path):
     office.start_task("x")
     office.wait_idle()
     pid_file = tmp_path / "check.pid"
-    write_checks(office, f'checks = ["sleep 30 & echo $! > {pid_file}; wait", "touch second"]\n')
+    write_checks(office, checks_file(with_a_child(pid_file), touch("second")))
     office.request_review()
     child = int(wait_for_file(pid_file))
 

@@ -28,7 +28,7 @@ IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
 SETTING_UP = 300  # seconds; the first start downloads Python and the packages
 YES, NO = ("y", "n") if WINDOWS else ("\r", "n\r")
 QUEUE = 'id="btn-queue"'  # on the page since 0.9.0
-OPENED = "opened.txt"  # the addresses the browser was asked for
+OPENED = "opened.txt"  # the addresses the browser was asked for, beside it
 START_MENU = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
 
 # What a shell says when it can't make sense of a line, and Python when the office fails or has pages of warnings.
@@ -65,7 +65,7 @@ def newest(origin) -> str:
 def person(tmp_path) -> dict:
     """The environment of someone with a home folder of their own, a Claude Code that is signed in, and a browser
     that writes down what it is asked to open."""
-    home = tmp_path / "home"
+    home = tmp_path / "Иван Петров"  # Windows names the folder after the person
     programs = home / ".local" / "bin"
     for folder in (programs, home / "Desktop", home / START_MENU):
         folder.mkdir(parents=True)
@@ -73,7 +73,7 @@ def person(tmp_path) -> dict:
     claude.write_text('@echo {"loggedIn": true}\n' if WINDOWS else "#!/bin/sh\necho '{\"loggedIn\": true}'\n")
     claude.chmod(0o755)
     browser = programs / ("browser.cmd" if WINDOWS else "browser")
-    browser.write_text(f'@echo %*>>"{home / OPENED}"\n' if WINDOWS else f'#!/bin/sh\necho "$@" >>"{home / OPENED}"\n')
+    browser.write_text(f'@echo %*>>"%~dp0{OPENED}"\n' if WINDOWS else f'#!/bin/sh\necho "$@" >>"${{0%/*}}/{OPENED}"\n')
     browser.chmod(0o755)
     # PSModulePath is what a newer PowerShell leaves for the older one, which can't use it.
     ours = ("RENS_OFFICE", "VIRTUAL_ENV", "CLAUDE_BIN", "PSMODULEPATH")
@@ -98,7 +98,11 @@ def open_office(installed: Path, person: dict, port: int) -> Terminal:
 
 def page(window: Terminal) -> str:
     """The office's page, once its window says where it is."""
+    started = time.monotonic()
+    window.wait_for("Starting the office", SETTING_UP)
+    set_up = time.monotonic()
     window.wait_for("Rens Office: http", SETTING_UP)
+    print(f"[set up in {set_up - started:.1f} s, open {time.monotonic() - set_up:.1f} s after that]")
     address = re.search(r"http://127\.0\.0\.1:\d+", window.shown)[0]
     with urllib.request.urlopen(address, timeout=20) as answer:
         return answer.read().decode()
@@ -120,8 +124,8 @@ def close(window: Terminal) -> str:
     return window.shown
 
 
-def test_a_copy_of_0_8_0_asks_and_moves_on_after_a_yes(origin, newest, person, tmp_path):
-    installed = copy_of(origin, "v0.8.0", tmp_path / "rens office")
+def test_a_copy_of_0_8_0_asks_and_moves_on_after_a_yes(origin, newest, person):
+    installed = copy_of(origin, "v0.8.0", Path(person["HOME"]) / "rens office")
 
     window = open_office(installed, person, 8110)
     window.wait_for("Update now")
@@ -144,7 +148,7 @@ def test_a_copy_of_0_8_0_asks_and_moves_on_after_a_yes(origin, newest, person, t
 
 
 def test_a_copy_from_before_releases_pulls_and_goes_on_in_the_new_launcher(origin, newest, person, tmp_path):
-    installed = tmp_path / "rens office"
+    installed = Path(person["HOME"]) / "rens office"
     git(tmp_path, "clone", "-q", origin, str(installed))
     git(installed, "reset", "-q", "--hard", "dfe01b9")  # November 2026: every start ran git pull
 
@@ -161,8 +165,8 @@ def test_a_copy_from_before_releases_pulls_and_goes_on_in_the_new_launcher(origi
 
 
 @pytest.mark.skipif(bool(PUBLISHED), reason="0.9.0 and older don't say that they are old")
-def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, person, tmp_path):
-    installed = copy_of(origin, "v0.9.0", tmp_path / "rens office")
+def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, person):
+    installed = copy_of(origin, "v0.9.0", Path(person["HOME"]) / "rens office")
     old = open_office(installed, person, 8130)
     old.wait_for("Update now")
     old.press(NO)
@@ -175,12 +179,30 @@ def test_an_office_left_open_during_an_update_is_pointed_out(origin, newest, per
     print(said)
     assert f"Updated to {newest}" in said and "An older version of the office is still open: http://127.0.0.1:8130" in said
     assert not COMPLAINTS.search(said)
-    assert (Path(person["HOME"]) / OPENED).read_text().split()[-1].startswith("http://127.0.0.1:8130/?newer=")
+    assert (Path(person["HOME"]) / ".local/bin" / OPENED).read_text().split()[-1].startswith("http://127.0.0.1:8130/?newer=")
     close(old)
 
     window = open_office(installed, person, 8130)
     page(window)
     assert not COMPLAINTS.search(close(window))
+
+
+def started_by_itself(folder: Path) -> None:
+    """Waits for the office a shortcut opened in a window of its own, looks at its page, and ends it."""
+    deadline = time.monotonic() + SETTING_UP
+    while True:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8000", timeout=5) as answer:
+                assert QUEUE in answer.read().decode()
+                break
+        except OSError:
+            assert time.monotonic() < deadline, "the shortcut opened no office"
+            time.sleep(0.5)
+    ask = ("Get-CimInstance Win32_Process -Filter \"Name='cmd.exe'\" | Where-Object CommandLine -like '*Rens Office.bat*' | "
+           "ForEach-Object { $_.CommandLine; taskkill /F /T /PID $_.ProcessId }")
+    ended = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ask], capture_output=True, text=True, errors="replace")
+    print(ended.stdout, ended.stderr)
+    assert "Rens Office.bat" in ended.stdout
 
 
 @pytest.mark.skipif(WINDOWS and not os.environ.get("CI"), reason="puts its shortcut on this computer's real desktop")
@@ -199,10 +221,10 @@ def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
     assert f"Release {newest}" in said and not COMPLAINTS.search(said)
 
     if WINDOWS:
-        ask = ("$s = New-Object -ComObject WScript.Shell; foreach ($f in 'Desktop', 'Programs') { $l = $s.CreateShortcut("
-               "(Join-Path ([Environment]::GetFolderPath($f)) 'Rens Office.lnk')); $l.TargetPath + '|' + $l.Arguments }")
-        links = subprocess.run(["powershell.exe", "-NoProfile", "-Command", ask], capture_output=True, text=True, check=True)
-        assert links.stdout.split("\n")[:2] == [f"{folder / LAUNCHER}|"] * 2
+        for place in ("Desktop", START_MENU):
+            subprocess.run(["cmd.exe", "/c", "start", "", str(Path(person["HOME"]) / place / "Rens Office.lnk")], env=person,
+                           check=True)
+            started_by_itself(folder)
     elif sys.platform == "darwin":
         assert str(folder / LAUNCHER) in (Path(person["HOME"]) / "Desktop/Rens Office.command").read_text()
     else:

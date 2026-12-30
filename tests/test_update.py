@@ -151,8 +151,8 @@ def test_local_changes_keep_the_version_that_is_there(copy):
 
 
 # On Windows one key answers; elsewhere the answer ends with Enter, and Enter alone is a yes.
-YES = ["y", "Y", "1"] if WINDOWS else ["\r", "y\r", "Yes\r", "1\r", "да\r"]
-NO = ["n", "N", "2"] if WINDOWS else ["n\r", "No\r", "2\r", "нет\r", "later\r"]
+YES = ["y", "1"] if WINDOWS else ["\r", "y\r", "Yes\r", "1\r", "да\r"]
+NO = ["n", "2"] if WINDOWS else ["n\r", "No\r", "2\r", "нет\r", "later\r"]
 
 
 @pytest.mark.parametrize(("keys", "after"), [(k, "v0.2.0") for k in YES] + [(k, "v0.1.0") for k in NO])

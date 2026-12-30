@@ -1,5 +1,7 @@
+import json
 import os
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -29,6 +31,31 @@ def repo(tmp_path):
     return tmp_path
 
 
+# Commands for a project's checks. A shell runs them, and sh and Windows' cmd have little in common but Python.
+
+
+def python(code):
+    assert '"' not in code
+    return f'"{sys.executable}" -c "{code}"'
+
+
+def touch(path):
+    return python(f"open({str(path)!r}, 'w').close()")
+
+
+def with_a_child(pid_file, then="child.wait()", new_session=False):
+    """Says "started", starts a process of its own, writes down its number, and goes on with `then`."""
+    child = "[sys.executable, '-c', 'import time; time.sleep(30)']"
+    return python(f"import subprocess, sys, time; print('started', flush=True); "
+                  f"child = subprocess.Popen({child}, start_new_session={new_session}); "
+                  f"open({str(pid_file)!r}, 'w').write(str(child.pid)); {then}")
+
+
+def checks_file(*commands):
+    """A project's .ai-review.toml with these checks."""
+    return f"checks = {json.dumps(commands)}\n"
+
+
 class FakeClient:
     """Stands in for anthropic.Anthropic and records the request it receives."""
 
@@ -47,6 +74,8 @@ class FakeClient:
 
 def process_gone(pid, timeout=5.0):
     """Waits until a process has exited; True when it did within the timeout."""
+    if os.name == "nt":
+        return _gone_on_windows(pid, timeout)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
@@ -62,6 +91,23 @@ def process_gone(pid, timeout=5.0):
             return True
         time.sleep(0.05)
     return False
+
+
+def _gone_on_windows(pid, timeout):
+    """os.kill() ends a process there, whatever the signal, so the process itself is waited for."""
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+    kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+    process = kernel32.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+    if not process:
+        return True
+    try:
+        return kernel32.WaitForSingleObject(process, int(timeout * 1000)) == 0
+    finally:
+        kernel32.CloseHandle(process)
 
 
 def wait_for_file(path, timeout=10.0):
