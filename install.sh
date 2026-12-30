@@ -73,8 +73,11 @@ fi
 
 step "Starting Rens Office"
 # The launcher sets up Python, asks you to sign in to Claude if nobody is, and opens the office.
-# It reads from the terminal, since this script itself came in through a pipe.
-if (: < /dev/tty) 2>/dev/null; then
+# It reads from the terminal, since this script itself came in through a pipe. The terminal is where this
+# is shown: a Mac's Claude Code can't read from /dev/tty, its other name, and would not ask you to sign in.
+if [ -t 1 ]; then
+  exec "$DIR/rens-office.sh" <&1
+elif (: < /dev/tty) 2>/dev/null; then
   exec "$DIR/rens-office.sh" < /dev/tty
 fi
 exec "$DIR/rens-office.sh"
