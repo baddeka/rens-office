@@ -37,6 +37,7 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 packages = ["reviewer", "office"]
+include-package-data = false  # what is listed below; without this, pip prints pages of warnings about the skills
 
 [tool.setuptools.package-data]
 office = ["static/*", "skills/*/.claude-plugin/*", "skills/*/skills/*/*", "skills/*/skills/*/*/*"]

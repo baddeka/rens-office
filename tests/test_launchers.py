@@ -29,10 +29,11 @@ SETTING_UP = 300  # seconds; the first start downloads Python and the packages
 YES, NO = ("y", "n") if WINDOWS else ("\r", "n\r")
 QUEUE = 'id="btn-queue"'  # on the page since 0.9.0
 OPENED = "opened.txt"  # the addresses the browser was asked for
+START_MENU = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
 
-# What a shell says when it can't make sense of a line, and Python when the office fails.
+# What a shell says when it can't make sense of a line, and Python when the office fails or has pages of warnings.
 COMPLAINTS = re.compile(r"not recognized|syntax of the command|unexpected at this time|cannot find|not found|"
-                        r"Traceback|[Ss]yntax error|could not be set up|Could not")
+                        r"Traceback|[Ss]yntax error|could not be set up|Could not|cannot be found|Cannot bind|Warning")
 
 
 def git(cwd, *args) -> str:
@@ -66,14 +67,17 @@ def person(tmp_path) -> dict:
     that writes down what it is asked to open."""
     home = tmp_path / "home"
     programs = home / ".local" / "bin"
-    programs.mkdir(parents=True)
+    for folder in (programs, home / "Desktop", home / START_MENU):
+        folder.mkdir(parents=True)
     claude = programs / ("claude.cmd" if WINDOWS else "claude")
     claude.write_text('@echo {"loggedIn": true}\n' if WINDOWS else "#!/bin/sh\necho '{\"loggedIn\": true}'\n")
     claude.chmod(0o755)
     browser = programs / ("browser.cmd" if WINDOWS else "browser")
     browser.write_text(f'@echo %*>>"{home / OPENED}"\n' if WINDOWS else f'#!/bin/sh\necho "$@" >>"{home / OPENED}"\n')
     browser.chmod(0o755)
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("RENS_OFFICE", "VIRTUAL_ENV", "CLAUDE_BIN"))}
+    # PSModulePath is what a newer PowerShell leaves for the older one, which can't use it.
+    ours = ("RENS_OFFICE", "VIRTUAL_ENV", "CLAUDE_BIN", "PSMODULEPATH")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith(ours)}
     drive, path = os.path.splitdrive(home)
     return {**env, "HOME": str(home), "USERPROFILE": str(home), "HOMEDRIVE": drive, "HOMEPATH": path,
             "BROWSER": f'"{browser.as_posix()}" %s'}
