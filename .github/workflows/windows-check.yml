@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Every test, in a folder named after a person: with a space and letters that are not English.
+  # Every test, in a folder named after a person: with a space and letters that are not English. Three times, in
+  # another order each time.
   whole:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
@@ -18,6 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest]
+        seed: [1, 2, 3]
     defaults:
       run:
         working-directory: Иван Петров/rens-office
@@ -29,11 +31,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: pip install -e ".[dev]" pytest-xdist pytest-timeout
+      - run: pip install -e ".[dev]" pytest-xdist pytest-timeout pytest-randomly
       - run: |
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
-      - run: python -m pytest -q -rs -n 4 --timeout 120 --tb=short --basetemp "${{ runner.temp }}/Иван Петров"
+      - run: python -m pytest -q -rs -n 4 -p no:cacheprovider --randomly-seed ${{ matrix.seed }} --timeout 120 --tb=short --basetemp "${{ runner.temp }}/Иван Петров"
 
   # A computer without Claude Code, and the office with the real one, signed out.
   claude:

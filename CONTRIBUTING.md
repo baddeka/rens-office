@@ -16,8 +16,8 @@ The tests use a stand-in for the `claude` command (`tests/fake_claude.py`), so t
 cost nothing. Tests that look at pages in a browser run when Chrome, Edge or Chromium is installed
 and are skipped otherwise.
 
-The launchers and installers are tried for real, in a terminal, on Windows, macOS and Linux by CI. Here
-`RENS_OFFICE_TRY_LAUNCHERS=1 python -m pytest -q tests/test_launchers.py` does it; it fetches Python packages.
+CI runs them on Windows, macOS and Linux, and tries the launchers and installers there for real, in a terminal.
+Here `RENS_OFFICE_TRY_LAUNCHERS=1 python -m pytest -q tests/test_launchers.py` does that; it fetches Python packages.
 
 ## Where things are
 

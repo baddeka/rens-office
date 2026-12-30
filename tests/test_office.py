@@ -29,7 +29,7 @@ def fake_launcher(folder: Path) -> Path:
     """A `claude` program that runs the fake CLI."""
     if os.name != "nt":
         launcher = folder / "claude"
-        launcher.write_text(f"#!/bin/sh\nexec {sys.executable} {FAKE} \"$@\"\n")
+        launcher.write_text(f"#!/bin/sh\nexec '{sys.executable}' '{FAKE}' \"$@\"\n")
         launcher.chmod(0o755)
         return launcher
     # The way pip makes its programs: a stub that runs the zip behind it with the Python named in between.

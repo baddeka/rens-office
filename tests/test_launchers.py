@@ -29,7 +29,18 @@ SETTING_UP = 300  # seconds; the first start downloads Python and the packages
 YES, NO = ("y", "n") if WINDOWS else ("\r", "n\r")
 QUEUE = 'id="btn-queue"'  # on the page since 0.9.0
 OPENED = "opened.txt"  # the addresses the browser was asked for, beside it
+SIGNED_IN = "signed-in"  # lies beside the pretend Claude Code when somebody is signed in to it
 START_MENU = "AppData/Roaming/Microsoft/Windows/Start Menu/Programs"
+
+# As much of Claude Code as the launchers use. On a Mac the real one can't read from /dev/tty.
+CLAUDE = f"""@echo off
+if "%2"=="login" (echo yes>"%~dp0{SIGNED_IN}"& echo Signed in.& exit /b 0)
+if exist "%~dp0{SIGNED_IN}" (echo {{"loggedIn": true}}) else (echo {{"loggedIn": false}})
+""" if WINDOWS else f"""#!/bin/sh
+[ "$(tty)" = /dev/tty ] && exit 1
+[ "$2" = login ] && echo yes >"${{0%/*}}/{SIGNED_IN}" && echo "Signed in." && exit
+[ -e "${{0%/*}}/{SIGNED_IN}" ] && echo '{{"loggedIn": true}}' || echo '{{"loggedIn": false}}'
+"""
 
 # What a shell says when it can't make sense of a line, and Python when the office fails or has pages of warnings.
 COMPLAINTS = re.compile(r"not recognized|syntax of the command|unexpected at this time|cannot find|not found|"
@@ -70,8 +81,9 @@ def person(tmp_path) -> dict:
     for folder in (programs, home / "Desktop", home / START_MENU):
         folder.mkdir(parents=True)
     claude = programs / ("claude.cmd" if WINDOWS else "claude")
-    claude.write_text('@echo {"loggedIn": true}\n' if WINDOWS else "#!/bin/sh\necho '{\"loggedIn\": true}'\n")
+    claude.write_text(CLAUDE)
     claude.chmod(0o755)
+    (programs / SIGNED_IN).touch()
     browser = programs / ("browser.cmd" if WINDOWS else "browser")
     browser.write_text(f'@echo %*>>"%~dp0{OPENED}"\n' if WINDOWS else f'#!/bin/sh\necho "$@" >>"${{0%/*}}/{OPENED}"\n')
     browser.chmod(0o755)
@@ -208,6 +220,7 @@ def started_by_itself() -> None:
 @pytest.mark.skipif(WINDOWS and not os.environ.get("CI"), reason="puts its shortcut on this computer's real desktop")
 def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
     folder = Path(person["HOME"]) / "rens-office"
+    (Path(person["HOME"]) / ".local/bin" / SIGNED_IN).unlink()
     person |= {"RENS_OFFICE_REPO": origin}
     if WINDOWS:
         command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
@@ -218,7 +231,8 @@ def test_the_installer_needs_nothing_but_git(origin, newest, person, tmp_path):
     window = Terminal(command, cwd=tmp_path, env=person)
     assert QUEUE in page(window)
     said = close(window)
-    assert f"Release {newest}" in said and not COMPLAINTS.search(said)
+    assert f"Release {newest}" in said and "Sign in to Claude" in said and "Signed in." in said
+    assert not COMPLAINTS.search(said)
 
     if WINDOWS:
         for place in ("Desktop", START_MENU):
